@@ -15,6 +15,10 @@ Found by a live check of the picture descriptions with a real vision model (a 3B
 - Descriptions of pictures were written in English for Russian drawings: small models ignore "the language of the text in the
   picture". With the setting "auto" the language is now taken from the document's own text (Cyrillic means Russian; Chinese,
   Japanese and Korean are told apart too) and named in the request. A fixed language still wins.
+- With a language set, the request now asks the model to first say in full sentences what the picture is and shows, and only
+  then to list the labels. Before, a small model mostly re-typed the labels in that language.
+- A PDF read while no vision model was connected did not get its page pictures when one was connected later, until the file was
+  read again from scratch. Turning the vision model or its two switches on or off now reads PDFs again on the next Index.
 - A CAD sheet saved as PDF has a text layer, so it counted as a readable page and got no picture and no description. Pages that
   are mostly vector lines are now drawn and described like the pictures of DXF files (with a vision model set).
 

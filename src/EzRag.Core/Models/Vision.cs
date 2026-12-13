@@ -32,7 +32,7 @@ public sealed class FakeVision : IVision
 public static partial class VisionPrompts
 {
     /// <summary>Bump when the prompts change, so cached descriptions are made again.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>The value of the language setting that follows the language of the text in the picture.</summary>
     public const string Auto = "auto";
@@ -83,6 +83,13 @@ public static partial class VisionPrompts
     public static string Build(string purpose, string? language)
     {
         var rule = LanguageRule(language);
+        // Small models re-type the labels and ignore a language rule that is only a clause; a fixed language is asked for in plain words
+        // first, and the description comes before the list of labels (this wording gave real descriptions with a 3B model).
+        if (purpose != "page" && language is { Length: > 0 } && LanguageNames.TryGetValue(language, out var name))
+            return "You help build a search index over documents. " +
+                   $"Write your answer in {name}. First say in two or three full {name} sentences what kind of picture this is and what it shows. " +
+                   "Then list every legible label, designation, dimension and number exactly as it appears. " +
+                   "No preamble, at most 250 words. If it carries no meaning (logo, decoration, blank), answer with one word: EMPTY.";
         return purpose == "page"
             ? "This is a page of a document (scan, drawing or photo). Transcribe all legible text verbatim in reading order (tables as Markdown), " +
               "then describe non-text elements (diagrams, drawings, title blocks, stamps, signatures) in one or two sentences. " +

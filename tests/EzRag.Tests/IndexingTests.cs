@@ -308,4 +308,21 @@ public class IndexingTests
         // an ordinary text page, even with a few rules, is not a drawing
         Assert.DoesNotContain(core.Db.FileChunks(text), c => c.Kind == "figure");
     }
+
+    [Fact]
+    public async Task Connecting_a_vision_model_later_gives_a_drawing_pdf_its_picture_without_a_reread_from_scratch()
+    {
+        using var dir = new TempDir();
+        using var core = TestCore.Create(dir.Path, fakeModels: false);
+        var sheet = await TestCore.UploadAsync(core, "pdf/drawing_sheet.pdf");
+        await TestCore.IndexAllAsync(core);
+        Assert.DoesNotContain(core.Db.FileChunks(sheet), c => c.Kind == "figure");
+
+        core.Settings.Update(JsonNode.Parse("""{"vision":{"enabled":true,"base_url":"fake:","model":"fake"}}""")!.AsObject());
+        core.Worker.Enqueue([sheet]);
+        await TestCore.WaitIdleAsync(core);
+        var figure = Assert.Single(core.Db.FileChunks(sheet), c => c.Kind == "figure");
+        Assert.Equal(1, figure.PageFrom);
+        Assert.NotNull(core.ChunkImage(figure.Id));
+    }
 }

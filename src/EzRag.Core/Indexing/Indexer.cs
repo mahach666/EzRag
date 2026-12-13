@@ -57,6 +57,8 @@ public sealed class Indexer(EzRagCore core)
         var outDir = core.DerivedPath(row.Id);
         var cache = Path.Combine(outDir, "parsed.json");
         var signature = $"{ParseVersion}:{row.Sha256}:{settings.Ocr.Engine}:{settings.Ocr.Languages}";
+        // Page pictures of a PDF exist only while a vision model is connected, so turning that on (or off) must read the file again.
+        if (row.Ext == ".pdf") signature += $":{(settings.Vision.Ready && settings.Vision.ReadPoorPages ? "p" : "-")}{(settings.Vision.Ready && settings.Vision.DescribeFigures ? "d" : "-")}";
 
         ParsedDocument? parsed = null;
         if (forceReread)

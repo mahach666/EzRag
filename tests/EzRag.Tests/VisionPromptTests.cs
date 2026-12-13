@@ -31,8 +31,17 @@ public sealed class VisionPromptTests
     public void A_chosen_language_is_named_in_the_prompt(string code, string name)
     {
         var prompt = VisionPrompts.Build("figure", code);
-        Assert.Contains($"Write in {name}, but copy text that is visible in the image exactly as it appears.", prompt);
+        // a small model must first say in full sentences what it sees, in the language that was asked for, and only then list labels
+        Assert.Contains($"Write your answer in {name}. First say in two or three full {name} sentences what kind of picture this is and what it shows.", prompt);
+        Assert.Contains("Then list every legible label, designation, dimension and number exactly as it appears.", prompt);
+        Assert.Contains("answer with one word: EMPTY", prompt);
         Assert.DoesNotContain("language of the text visible", prompt);
+        Assert.DoesNotMatch(@"\p{IsCyrillic}", prompt);
+
+        // a page is a transcription, the language only matters for what is not text
+        var page = VisionPrompts.Build("page", code);
+        Assert.Contains($"Write in {name}, but copy text that is visible in the image exactly as it appears.", page);
+        Assert.Contains("Transcribe", page);
     }
 
     [Theory]
