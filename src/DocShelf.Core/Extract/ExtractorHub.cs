@@ -151,7 +151,7 @@ public sealed class ExtractorHub
             try
             {
                 var text = await Tesseract.RecognizeAsync(jpeg, opts.OcrLanguages, ct);
-                if (text.Length > 0) blocks.AddRange(Text.Chunker_Blocks(text));
+                if (text.Length > 0) blocks.AddRange(PlainExtractor.PlainBlocks(text));
                 parser = "tesseract";
                 done = true;
                 warnings.Add(Warning.Of("tesseract_fallback", "Text was read with plain Tesseract (no layout analysis)."));
@@ -167,12 +167,6 @@ public sealed class ExtractorHub
     }
 
     private static string Clip(string s) => s.Length > 200 ? s[..200] : s;
-}
-
-internal static class Text
-{
-    /// <summary>OCR output as paragraph blocks.</summary>
-    public static IEnumerable<Block> Chunker_Blocks(string text) => PlainExtractor.PlainBlocks(text);
 }
 
 /// <summary>PDF without Docling: the text layer; pages without text are OCR'd with Tesseract when it is installed.</summary>

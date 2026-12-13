@@ -279,11 +279,13 @@ public sealed class Database : IDisposable
         return Query(sql, r => r.GetInt64(0), [.. args]);
     }
 
+    /// <summary>Files whose name contains the text (any letter case, Russian included), shortest names first.</summary>
+    public List<FileRow> FindFiles(string part, int limit) =>
+        ListFiles().Where(f => f.Name.Contains(part, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => f.Name.Length).ThenBy(f => f.Name, StringComparer.Ordinal).Take(limit).ToList();
+
     /// <summary>A file by exact name, otherwise the shortest name that contains the given text.</summary>
-    public FileRow? FindFile(string nameOrPart) =>
-        GetFileByName(nameOrPart)
-        ?? One("SELECT * FROM files WHERE name LIKE $0 ESCAPE '\\' ORDER BY length(name) LIMIT 1", FileMap,
-            "%" + nameOrPart.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%");
+    public FileRow? FindFile(string nameOrPart) => GetFileByName(nameOrPart) ?? FindFiles(nameOrPart, 1).FirstOrDefault();
 
     public List<(long ChunkId, long FileId, string Kind, byte[] Vec)> LoadVectors(string model) =>
         Query("SELECT v.chunk_id, c.file_id, c.kind, v.vec FROM vectors v JOIN chunks c ON c.id=v.chunk_id WHERE v.model=$0",

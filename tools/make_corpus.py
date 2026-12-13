@@ -878,7 +878,7 @@ def write_manifest(out: Path, legacy_ok: list[str]) -> None:
 
     queries = [
         q("предел огнестойкости R90 толщина покрытия", ["pdf/scan_2pages.pdf"], ["ocr"]),
-        q("акт входного контроля арматура А500С", ["pdf/scan_2pages.pdf"], ["ocr"]),
+        q("журнал входного контроля акт № 47 сертификат 5589", ["pdf/scan_2pages.pdf"], ["ocr"]),
         q("заменить бетон на B35 фундаментная плита", ["images/photo_page.jpg"], ["ocr"]),
         q(
             "шифр 21-ПЗ-АР лист 3",

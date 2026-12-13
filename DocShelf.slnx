@@ -1,2 +1,6 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DocShelf.Core/DocShelf.Core.csproj" />
+    <Project Path="src/DocShelf.Server/DocShelf.Server.csproj" />
+  </Folder>
 </Solution>

@@ -15,7 +15,8 @@ public static class PdfTools
     {
         try
         {
-            return Conversion.GetPageCount(path);
+            using var fs = File.OpenRead(path);
+            return Conversion.GetPageCount(fs);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -28,14 +29,16 @@ public static class PdfTools
     {
         var count = PageCount(path);
         if (page < 1 || page > count) throw new ExtractorException($"The document has {count} pages.");
-        using var bmp = Conversion.ToImage(path, page - 1, options: new RenderOptions(Dpi: dpi, BackgroundColor: SKColors.White));
+        using var fs = File.OpenRead(path);
+        using var bmp = Conversion.ToImage(fs, page - 1, options: new RenderOptions(Dpi: dpi, BackgroundColor: SKColors.White));
         using var small = ImageTools.Resize(bmp, maxSide);
         return ImageTools.EncodeJpeg(small, 85);
     }
 
     public static byte[] RenderPagePng(string path, int page, int dpi = 200)
     {
-        using var bmp = Conversion.ToImage(path, page - 1, options: new RenderOptions(Dpi: dpi, BackgroundColor: SKColors.White));
+        using var fs = File.OpenRead(path);
+        using var bmp = Conversion.ToImage(fs, page - 1, options: new RenderOptions(Dpi: dpi, BackgroundColor: SKColors.White));
         return ImageTools.EncodePng(bmp);
     }
 
@@ -50,7 +53,8 @@ public static class PdfTools
     /// <summary>Page size in PDF points.</summary>
     public static (double Width, double Height) PageSize(string path, int page)
     {
-        var size = Conversion.GetPageSize(path, page - 1);
+        using var fs = File.OpenRead(path);
+        var size = Conversion.GetPageSize(fs, page - 1);
         return (size.Width, size.Height);
     }
 

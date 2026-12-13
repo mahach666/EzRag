@@ -88,16 +88,18 @@ public sealed class DoclingClient(HttpClient http, string? baseUrl)
         fields.Add(("do_ocr", "true"));
         if (opts.ForceOcr) fields.Add(("force_ocr", "true"));
         var langs = opts.OcrLanguages.Replace(';', ',').Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (engine is "tesseract")
-        {
-            fields.Add(("ocr_engine", "tesseract_cli"));
-            foreach (var l in langs) fields.Add(("ocr_lang", l));
-        }
-        else if (engine is "rapidocr" or "easyocr")
+        var iso = new Dictionary<string, string> { ["rus"] = "ru", ["eng"] = "en" };
+        if (engine is "rapidocr" or "easyocr")
         {
             fields.Add(("ocr_engine", engine));
-            var iso = new Dictionary<string, string> { ["rus"] = "ru", ["eng"] = "en" };
             foreach (var l in langs) fields.Add(("ocr_lang", iso.GetValueOrDefault(l, l)));
+        }
+        else
+        {
+            // "auto" and "tesseract": the Docling image of this project ships Tesseract with Russian, and the
+            // built-in default engines of docling-serve do not know Russian.
+            fields.Add(("ocr_engine", "tesseract_cli"));
+            foreach (var l in langs) fields.Add(("ocr_lang", l));
         }
         return fields;
     }
