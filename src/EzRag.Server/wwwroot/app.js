@@ -293,7 +293,7 @@
       for (const { file, path } of batch) { fd.append("files", file, file.name); fd.append("paths", path); }
       try {
         const res = await api("/api/files", { method: "POST", body: fd });
-        for (const r of res.results) if (!r.ok) S.uploadErrors.push(t("Not uploaded: {name}: {error}", { name: r.name, error: r.error }));
+        for (const r of res.results) if (!r.ok) S.uploadErrors.push(t("Not uploaded: {name}: {error}", { name: r.name, error: errText(r.error) }));
       } catch (e) {
         for (const { path } of batch) S.uploadErrors.push(t("Not uploaded: {name}: {error}", { name: path, error: e.message }));
       }
@@ -578,7 +578,7 @@
       const btn = h("button", { class: "btn small", text: t("Test"), onclick: async () => {
         out.className = "status-line"; out.textContent = t("Testing…");
         try { await save(true); const r = await api("/api/settings/test", { method: "POST", body: { target } });
-          out.className = "status-line " + (r.ok ? "ok" : "err"); out.textContent = r.ok ? (r.dimensions ? t("Works: {n} dimensions", { n: r.dimensions }) : t("Works: {d}", { d: r.detail })) : t("Failed: {e}", { e: r.error });
+          out.className = "status-line " + (r.ok ? "ok" : "err"); out.textContent = r.ok ? (r.dimensions ? t("Works: {n} dimensions", { n: r.dimensions }) : t("Works: {d}", { d: r.detail })) : t("Failed: {e}", { e: errText(r.error) });
         } catch (e) { out.className = "status-line err"; out.textContent = t("Failed: {e}", { e: e.message }); } } });
       return h("div", { class: "row" }, btn, out);
     };
