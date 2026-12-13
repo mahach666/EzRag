@@ -190,6 +190,19 @@ public class DrawingTests
     }
 
     [Fact]
+    public async Task Texts_on_a_paper_layout_are_read_too()
+    {
+        // AutoCAD keeps title blocks and sheet notes on paper layouts, not in model space.
+        using var dir = new TempDir();
+        var cad = new CadDocument();
+        cad.PaperSpace.Entities.Add(new TextEntity { Value = "Штамп листа 21-ПЗ", InsertPoint = new CSMath.XYZ(10, 10, 0), Height = 2.5 });
+        var dwg = dir.File("layout.dwg");
+        using (var writer = new DwgWriter(dwg, cad)) writer.Write();
+        var doc = await Read(dwg, dir.Path);
+        Assert.Contains("Штамп листа 21-ПЗ", string.Join("\n", doc.Blocks.Select(b => b.Text)));
+    }
+
+    [Fact]
     public async Task A_broken_drawing_is_reported()
     {
         using var dir = new TempDir();

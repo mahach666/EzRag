@@ -50,7 +50,9 @@ public sealed class DxfExtractor : IExtractor
                 await File.WriteAllBytesAsync(Path.Combine(outDir, "drawing.png"), png, ct);
                 blocks.Add(new Block { Type = BlockType.Figure, Image = "drawing.png", Meta = { ["drawing"] = "true" } });
             }
-            catch (Exception e) when (e is ExtractorException or UnsupportedException or IOException or InvalidOperationException or ArgumentException)
+            // The picture is optional: whatever breaks while drawing it (ACadSharp can throw NullReferenceException
+            // when writing some DWG files back as DXF), the texts already read must be kept.
+            catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
             {
                 warnings.Add(Warning.Of("dxf_render_failed", $"The drawing could not be rendered as a picture: {e.Message}", ("e", e.Message.Length > 200 ? e.Message[..200] : e.Message)));
             }
@@ -88,15 +90,21 @@ public sealed class DxfExtractor : IExtractor
 
     public static List<string> ReadTexts(CadDocument doc)
     {
-        var items = new List<(double X, double Y, string Text)>();
-        foreach (var e in doc.Entities) Collect(e, items, 0);
         var seen = new HashSet<string>();
         var lines = new List<string>();
-        // reading order: top to bottom, then left to right
-        foreach (var (_, _, text) in items.OrderBy(t => -Math.Round(t.Y)).ThenBy(t => t.X))
+        // Model space, then the paper layouts: title blocks and sheet notes usually live there. Each space has
+        // its own coordinates, so each is ordered on its own.
+        var layouts = doc.BlockRecords.Where(b => b.Name.StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase));
+        foreach (var space in layouts.Select(b => b.Entities.AsEnumerable()).Prepend(doc.Entities))
         {
-            var clean = string.Join(' ', text.Replace("\\P", "\n").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            if (clean.Length > 0 && seen.Add(clean)) lines.Add(clean);
+            var items = new List<(double X, double Y, string Text)>();
+            foreach (var e in space) Collect(e, items, 0);
+            // reading order: top to bottom, then left to right
+            foreach (var (_, _, text) in items.OrderBy(t => -Math.Round(t.Y)).ThenBy(t => t.X))
+            {
+                var clean = string.Join(' ', text.Replace("\\P", "\n").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                if (clean.Length > 0 && seen.Add(clean)) lines.Add(clean);
+            }
         }
         return lines;
     }

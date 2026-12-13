@@ -30,7 +30,7 @@ jobs:
       - run: dotnet build -c Release
       - name: Unit and integration tests
         run: dotnet test -c Release --no-build
-      - name: Server on the test corpus (no Docling: text, code, drawings, PDFs and scans through Tesseract)
+      - name: Server on the test corpus (no Docling, so PDFs and scans go through Tesseract)
         run: |
           pip install httpx
           export DOCSHELF_DATA="$RUNNER_TEMP/data" DOCSHELF_TOKEN=ci-key DOCSHELF_PORT=8765 \

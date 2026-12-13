@@ -133,8 +133,8 @@ public class DoclingClientTests
 
     [Theory]
     [InlineData("off", new[] { "do_ocr=false" })]
-    [InlineData("auto", new[] { "do_ocr=true", "ocr_engine=tesseract_cli", "ocr_lang=rus", "ocr_lang=eng" })]
-    [InlineData("tesseract", new[] { "do_ocr=true", "ocr_engine=tesseract_cli", "ocr_lang=rus", "ocr_lang=eng" })]
+    [InlineData("auto", new[] { "do_ocr=true", "ocr_engine=tesseract", "ocr_lang=rus", "ocr_lang=eng" })]
+    [InlineData("tesseract", new[] { "do_ocr=true", "ocr_engine=tesseract", "ocr_lang=rus", "ocr_lang=eng" })]
     [InlineData("rapidocr", new[] { "do_ocr=true", "ocr_engine=rapidocr", "ocr_lang=ru", "ocr_lang=en" })]
     public void Ocr_settings_map_to_service_fields(string engine, string[] expected)
     {

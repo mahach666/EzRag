@@ -98,7 +98,8 @@ public sealed class DoclingClient(HttpClient http, string? baseUrl)
         {
             // "auto" and "tesseract": the Docling image of this project ships Tesseract with Russian, and the
             // built-in default engines of docling-serve do not know Russian.
-            fields.Add(("ocr_engine", "tesseract_cli"));
+            // "tesseract" is the service's name for the Tesseract command line engine ("tesseract_cli" gets a 422).
+            fields.Add(("ocr_engine", "tesseract"));
             foreach (var l in langs) fields.Add(("ocr_lang", l));
         }
         return fields;
