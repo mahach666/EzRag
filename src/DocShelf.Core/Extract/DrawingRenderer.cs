@@ -16,10 +16,13 @@ public static class DrawingRenderer
     private const int MaxDepth = 8;
     private const int MaxPoints = 4_000_000;
 
-    public static byte[] RenderPng(CadDocument doc, int maxSide = 2400)
+    public static byte[] RenderPng(CadDocument doc, int maxSide = 3200) => RenderPng(doc.ModelSpace.Entities, maxSide);
+
+    /// <summary>Draws one space (model space or a paper layout) given its entities.</summary>
+    public static byte[] RenderPng(IEnumerable<Entity> entities, int maxSide = 3200)
     {
         var scene = new Scene();
-        scene.Walk(doc.ModelSpace.Entities, Affine.Identity, default, hasParentColor: false, 0);
+        scene.Walk(entities, Affine.Identity, default, hasParentColor: false, 0);
         if (scene.PointCount == 0 && scene.Texts.Count == 0) throw new ExtractorException("The drawing has nothing to draw.");
 
         var (minX, minY, maxX, maxY) = scene.Bounds();
@@ -304,7 +307,7 @@ public static class DrawingRenderer
                         if (depth < MaxDepth && d.Block is { } dimBlock && dimBlock.Entities.Any())
                             Walk(dimBlock.Entities, m, color, true, depth + 1);
                         else if (!string.IsNullOrEmpty(d.Text) && d.Text != "<>")
-                            Texts.Add(new TextItem { X = Tx(m, d.TextMiddlePoint.X, d.TextMiddlePoint.Y, 1).X, Y = Tx(m, d.TextMiddlePoint.X, d.TextMiddlePoint.Y, 1).Y, Height = Math.Max(1e-6, 2.5 * m.ScaleY), Lines = [d.Text], HAnchor = 1, VAnchor = 1, Color = color });
+                            Texts.Add(new TextItem { X = Tx(m, d.TextMiddlePoint.X, d.TextMiddlePoint.Y, 1).X, Y = Tx(m, d.TextMiddlePoint.X, d.TextMiddlePoint.Y, 1).Y, Height = Math.Max(1e-6, 2.5 * m.ScaleY), Lines = [CadText.Clean(d.Text.Replace("<>", d.Measurement.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))], HAnchor = 1, VAnchor = 1, Color = color });
                         break;
                     case Insert ins:
                         WalkInsert(ins, m, color, depth);
@@ -455,7 +458,7 @@ public static class DrawingRenderer
                 Height = h * m.ScaleY,
                 Rotation = t.Rotation + m.AngleX,
                 WidthFactor = t.WidthFactor > 0 ? t.WidthFactor : 1,
-                Lines = [t.Value.Replace("\n", " ").Replace("%%c", "Ø").Replace("%%C", "Ø").Replace("%%d", "°").Replace("%%D", "°").Replace("%%p", "±").Replace("%%P", "±")],
+                Lines = [CadText.Clean(t.Value).Replace("\n", " ")],
                 HAnchor = t.HorizontalAlignment switch { TextHorizontalAlignment.Center or TextHorizontalAlignment.Middle or TextHorizontalAlignment.Aligned or TextHorizontalAlignment.Fit => 1, TextHorizontalAlignment.Right => 2, _ => 0 },
                 // single line: "baseline" and "bottom" put the text above the anchor, "middle" centres, "top" hangs below
                 VAnchor = t.VerticalAlignment switch { TextVerticalAlignmentType.Top => 0, TextVerticalAlignmentType.Middle => 1, _ => 2 },
@@ -466,7 +469,7 @@ public static class DrawingRenderer
 
         private void AddMText(MText mt, Affine m, SKColor color)
         {
-            var lines = mt.GetPlainTextLines().ToArray();
+            var lines = CadText.Clean(string.Join('\n', mt.GetPlainTextLines())).Split('\n');
             if (lines.Length == 0 || lines.All(string.IsNullOrWhiteSpace)) return;
             var p = m.Apply(mt.InsertPoint.X, mt.InsertPoint.Y);
             var h = mt.Height > 0 ? mt.Height : 2.5;

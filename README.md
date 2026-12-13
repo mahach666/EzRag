@@ -42,7 +42,7 @@ document reader with its layout and table models baked in so that nothing is dow
 | Kind | Reader |
 | --- | --- |
 | Text, Markdown, CSV, source code (UTF-8, UTF-16, Windows-1251, cp866) | the server itself |
-| DXF and DWG drawings | the server itself: texts (model space and sheet layouts), title-block attributes, dimensions, layers, plus a picture it draws of model space (lines, arcs, polylines, blocks, texts; hatches and 3D are simplified) |
+| DXF and DWG drawings | the server itself: texts (model space and sheet layouts), title-block attributes, dimensions, layers, plus pictures it draws itself: model space and up to three sheets (lines, arcs, polylines, blocks, texts; hatches, view windows and 3D are simplified) |
 | PDF | Docling (layout, tables, OCR). If Docling does not answer: the text layer, and Tesseract for pages without text |
 | Images and scans (PNG, JPEG, TIFF incl. multi-page fax, BMP, GIF, WebP) | Docling OCR, plus plain Tesseract when Docling finds much less text than Tesseract does (scanned tables); without Docling, Tesseract alone (table grids are erased first). Phone photos stored sideways (EXIF) are turned upright; a multi-page TIFF is read like a scanned PDF |
 | Word, Excel, PowerPoint, HTML, EPUB | Docling |

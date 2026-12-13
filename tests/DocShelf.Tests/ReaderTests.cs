@@ -251,12 +251,51 @@ public class DrawingTests
     }
 
     [Fact]
+    public async Task A_sheet_only_drawing_gets_a_picture_of_its_sheet_and_a_model_gets_both()
+    {
+        using var dir = new TempDir();
+        var cad = new CadDocument();
+        cad.PaperSpace.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 0, 0), EndPoint = new CSMath.XYZ(420, 0, 0) });
+        cad.PaperSpace.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(420, 0, 0), EndPoint = new CSMath.XYZ(420, 297, 0) });
+        cad.PaperSpace.Entities.Add(new TextEntity { Value = "Титульный лист", InsertPoint = new CSMath.XYZ(40, 200, 0), Height = 14 });
+        var sheetOnly = dir.File("title.dwg");
+        using (var writer = new DwgWriter(sheetOnly, cad)) writer.Write();
+        var doc = await Read(sheetOnly, dir.Path);
+        var figure = Assert.Single(doc.Blocks, b => b.Type == BlockType.Figure);
+        Assert.True(figure.Meta.ContainsKey("sheet"));
+        using (var bmp = SKBitmap.Decode(Path.Combine(dir.Path, figure.Image))) Assert.True(DarkPixels(bmp) > 300);
+        Assert.Contains("Титульный лист", string.Join("\n", doc.Blocks.Select(b => b.Text)));
+
+        cad.Entities.Add(new ACadSharp.Entities.Circle { Center = new CSMath.XYZ(0, 0, 0), Radius = 50 });
+        var both = dir.File("both.dwg");
+        using (var writer = new DwgWriter(both, cad)) writer.Write();
+        var doc2 = await Read(both, Path.Combine(dir.Path, "both"));
+        Assert.Equal(2, doc2.Blocks.Count(b => b.Type == BlockType.Figure));
+        Assert.Contains(doc2.Blocks, b => b.Type == BlockType.Figure && b.Image == "drawing.png");
+    }
+
+    [Fact]
     public async Task A_broken_drawing_is_reported()
     {
         using var dir = new TempDir();
         File.WriteAllText(dir.File("bad.dxf"), "this is not a drawing");
         await Assert.ThrowsAsync<ExtractorException>(() => Read(dir.File("bad.dxf"), dir.Path));
     }
+}
+
+public class CadTextTests
+{
+    [Theory]
+    [InlineData("6\"[152]%%C HSS", "6\"[152]Ø HSS")]
+    [InlineData("\\A1;9T @ 11-{\\H0.7x;\\S1/4;}\"", "9T @ 11-1/4\"")]
+    [InlineData("%%UPL-12 SECTION", "PL-12 SECTION")]
+    [InlineData("Угол 45%%D, допуск %%P0,5", "Угол 45°, допуск ±0,5")]
+    [InlineData("{\\fArial|b0|i0;Бетон}\\PКласс B25", "Бетон\nКласс B25")]
+    [InlineData("Ось \\U+0414 и \\{скобки\\}", "Ось Д и {скобки}")]
+    [InlineData("%%176C", "°C")]
+    [InlineData("plain text", "plain text")]
+    public void Formatting_codes_are_removed_and_symbols_spelled_out(string raw, string expected) =>
+        Assert.Equal(expected, CadText.Clean(raw));
 }
 
 public class ImageToolsTests

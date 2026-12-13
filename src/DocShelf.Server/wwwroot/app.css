@@ -55,8 +55,9 @@ nav.tabs button { background: none; border: 0; padding: 10px 14px; cursor: point
 nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 nav.tabs button:hover { color: var(--text); }
 @media (max-width: 480px) {
-  nav.tabs { gap: 0; }
-  nav.tabs button { padding: 10px 9px; font-size: 14px; }
+  /* the Russian labels are longer: let the tabs wrap onto a second line instead of hiding one */
+  nav.tabs { gap: 0; flex-wrap: wrap; overflow-x: visible; }
+  nav.tabs button { padding: 9px 9px; font-size: 14px; }
 }
 .spacer { flex: 1; }
 

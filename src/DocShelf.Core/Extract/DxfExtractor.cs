@@ -12,6 +12,12 @@ namespace DocShelf.Extract;
 public sealed class DxfExtractor : IExtractor
 {
     private const int MaxEntitiesForRender = 150_000;
+    private const int MaxSheets = 3;
+
+    private static bool IsDrawn(Entity e) => e is not Viewport;
+
+    private static IEnumerable<ACadSharp.Tables.BlockRecord> PaperSpaces(CadDocument doc) =>
+        doc.BlockRecords.Where(b => b.Name.StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase));
 
     public string Name => "dxf";
 
@@ -37,21 +43,40 @@ public sealed class DxfExtractor : IExtractor
         var layers = doc.Layers.Select(l => l.Name).Where(n => !string.IsNullOrEmpty(n) && !n.StartsWith('*')).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
         if (layers.Count > 0) blocks.Add(Block.Of(BlockType.Text, "Слои чертежа / drawing layers: " + string.Join(", ", layers.Take(80))));
 
-        var count = doc.Entities.Count();
-        if (count > MaxEntitiesForRender)
+        // pictures: model space, then up to three sheets (paper layouts: frame, title block, notes, view windows)
+        var spaces = new List<(string Name, string File, IReadOnlyList<Entity> Entities)>
         {
-            warnings.Add(Warning.Of("dxf_big", $"The drawing has {count} objects: the picture was not rendered.", ("n", count.ToString())));
+            ("model", "drawing.png", [.. doc.ModelSpace.Entities.Where(IsDrawn)]),
+        };
+        var sheetNo = 0;
+        foreach (var layout in PaperSpaces(doc))
+        {
+            var entities = layout.Entities.Where(IsDrawn).ToList();
+            if (entities.Count == 0 || sheetNo >= MaxSheets) continue;
+            sheetNo++;
+            spaces.Add((layout.Layout?.Name is { Length: > 0 } n ? n : $"Sheet {sheetNo}", $"sheet-{sheetNo}.png", entities));
         }
-        else
+        foreach (var (name, file, entities) in spaces)
         {
+            if (entities.Count == 0) continue;
+            if (entities.Count > MaxEntitiesForRender)
+            {
+                warnings.Add(Warning.Of("dxf_big", $"'{name}' has {entities.Count} objects: the picture was not rendered.", ("n", entities.Count.ToString()), ("sheet", name)));
+                continue;
+            }
             try
             {
-                var png = await Task.Run(() => DrawingRenderer.RenderPng(doc), ct);
-                await File.WriteAllBytesAsync(Path.Combine(outDir, "drawing.png"), png, ct);
-                blocks.Add(new Block { Type = BlockType.Figure, Image = "drawing.png", Meta = { ["drawing"] = "true" } });
+                var png = await Task.Run(() => DrawingRenderer.RenderPng(entities), ct);
+                await File.WriteAllBytesAsync(Path.Combine(outDir, file), png, ct);
+                var figure = new Block { Type = BlockType.Figure, Image = file, Meta = { ["drawing"] = "true" } };
+                if (file != "drawing.png") figure.Meta["sheet"] = name;
+                blocks.Add(figure);
             }
-            // The picture is optional: whatever breaks while drawing it (ACadSharp can throw NullReferenceException
-            // when writing some DWG files back as DXF), the texts already read must be kept.
+            catch (ExtractorException)
+            {
+                // nothing drawable in this space (only text-less helpers): not worth a warning
+            }
+            // The picture is optional: whatever breaks while drawing it, the texts already read must be kept.
             catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
             {
                 warnings.Add(Warning.Of("dxf_render_failed", $"The drawing could not be rendered as a picture: {e.Message}", ("e", e.Message.Length > 200 ? e.Message[..200] : e.Message)));
@@ -67,7 +92,7 @@ public sealed class DxfExtractor : IExtractor
         var lines = new List<string>();
         // Model space, then the paper layouts: title blocks and sheet notes usually live there. Each space has
         // its own coordinates, so each is ordered on its own.
-        var layouts = doc.BlockRecords.Where(b => b.Name.StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase));
+        var layouts = PaperSpaces(doc);
         foreach (var space in layouts.Select(b => b.Entities.AsEnumerable()).Prepend(doc.Entities))
         {
             var items = new List<(double X, double Y, string Text)>();
@@ -87,27 +112,27 @@ public sealed class DxfExtractor : IExtractor
         switch (entity)
         {
             case TextEntity t when !string.IsNullOrWhiteSpace(t.Value):
-                items.Add((t.InsertPoint.X, t.InsertPoint.Y, t.Value));
+                items.Add((t.InsertPoint.X, t.InsertPoint.Y, CadText.Clean(t.Value)));
                 break;
             case MText m:
-                var plain = string.Join('\n', m.GetPlainTextLines());
+                var plain = CadText.Clean(string.Join('\n', m.GetPlainTextLines()));
                 if (!string.IsNullOrWhiteSpace(plain)) items.Add((m.InsertPoint.X, m.InsertPoint.Y, plain));
                 break;
             case AttributeBase a when !string.IsNullOrWhiteSpace(a.Value):
-                items.Add((a.InsertPoint.X, a.InsertPoint.Y, string.IsNullOrEmpty(a.Tag) ? a.Value : $"{a.Tag}: {a.Value}"));
+                items.Add((a.InsertPoint.X, a.InsertPoint.Y, string.IsNullOrEmpty(a.Tag) ? CadText.Clean(a.Value) : $"{a.Tag}: {CadText.Clean(a.Value)}"));
                 break;
             case Dimension d:
                 // "<>" or nothing means "show the measured value"
                 var label = string.IsNullOrEmpty(d.Text) || d.Text == "<>"
                     ? (d.Measurement > 0 ? d.Measurement.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")
-                    : d.Text.Replace("<>", d.Measurement.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                    : CadText.Clean(d.Text.Replace("<>", d.Measurement.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
                 if (label.Length > 0) items.Add((d.TextMiddlePoint.X, d.TextMiddlePoint.Y, label));
                 break;
             case Insert ins:
                 foreach (var attr in ins.Attributes)
                 {
                     if (!string.IsNullOrWhiteSpace(attr.Value))
-                        items.Add((ins.InsertPoint.X, ins.InsertPoint.Y, $"{attr.Tag}: {attr.Value}"));
+                        items.Add((ins.InsertPoint.X, ins.InsertPoint.Y, $"{attr.Tag}: {CadText.Clean(attr.Value)}"));
                 }
                 if (depth < 3 && ins.Block is { } block && !block.Name.StartsWith('*'))
                 {

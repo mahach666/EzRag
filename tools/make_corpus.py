@@ -611,7 +611,13 @@ def write_dxf_plan(path: Path) -> None:
         "Экспликация помещений:\\P101 Холл — 38 кв. м\\P102 Кабинет — 31 кв. м\\P103 Санузел — 16 кв. м",
         dxfattribs={"layer": "TEXT", "insert": (13000, 7500), "char_height": 250},
     )
-    msp.add_aligned_dim(p1=(0, -600), p2=(12000, -600), distance=-800, dxfattribs={"layer": "DIMS"}).render()
+    msp.add_aligned_dim(
+        p1=(0, -600),
+        p2=(12000, -600),
+        distance=-800,
+        dxfattribs={"layer": "DIMS"},
+        override={"dimtxt": 300, "dimasz": 300, "dimexe": 150, "dimexo": 100, "dimdec": 0, "dimlfac": 1},
+    ).render()
     block = doc.blocks.new("TITLE")
     for tag, y in (("ШИФР", 0), ("ЛИСТ", 400), ("ОБЪЕКТ", 800)):
         block.add_attdef(tag, (0, y), dxfattribs={"height": 250})
