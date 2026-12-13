@@ -1,6 +1,6 @@
 """A stand-in for docling-serve that needs no AI models, for tests and for machines without the real container.
 
-It speaks the same async HTTP API DocShelf uses (health, convert/file/async, status/poll, result) and converts with
+It speaks the same async HTTP API EzRag uses (health, convert/file/async, status/poll, result) and converts with
 the `docling` Python library, but only formats that need no models work (docx, xlsx, pptx, html, md, epub, csv,
 asciidoc ...). PDFs and images fail with a clear error, like the real service does when its models are missing.
 

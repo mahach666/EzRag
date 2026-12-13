@@ -670,7 +670,7 @@ def write_epub(path: Path) -> None:
         z.writestr(
             "OEBPS/content.opf",
             '<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
-            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">docshelf-test</dc:identifier>'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">ezrag-test</dc:identifier>'
             "<dc:title>Справочник прораба</dc:title><dc:language>ru</dc:language></metadata>"
             f"<manifest>{items}</manifest><spine>{spine}</spine></package>",
         )

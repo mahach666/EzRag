@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# docling-serve (https://github.com/docling-project/docling-serve) for DocShelf: CPU only, Tesseract with Russian
+# docling-serve (https://github.com/docling-project/docling-serve) for EzRag: CPU only, Tesseract with Russian
 # for scans, and the layout/table models baked in, so the first run works without internet.
 FROM python:3.12-slim-bookworm
 

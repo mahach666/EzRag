@@ -1,16 +1,16 @@
-# DocShelf
+# EzRag
 
 A small self-hosted RAG server for your own documents. Drop files in a web page, press **Index**, and give the
 address to any LLM or agent that speaks MCP. Add or remove files whenever you like.
-
-Russian version: [README.ru.md](README.ru.md)
 
 - **Many formats, pictures included.** PDF (also scans), Word, Excel, PowerPoint, old `.doc/.xls/.ppt/.rtf/.odt`,
   HTML, EPUB, Markdown, CSV, source code, DXF/DWG drawings, and images (PNG, JPG, TIFF, ...). Tables stay tables.
   Pictures, drawings and badly scanned pages are described by a vision model you choose, and the original
   image is kept so that the agent can look at it.
-- **Works with Russian.** Text recognition (Tesseract, `rus+eng`), stemming for Russian and English, and standard
-  numbers such as `ГОСТ Р 21.101-2020` are searchable as one token or by parts.
+- **Ten interface languages.** English, Russian, Spanish, Portuguese, French, German, Italian, Simplified Chinese,
+  Japanese and Korean (the same set as NetIntelligentChat); see [Languages](#languages).
+- **Russian and English documents out of the box.** Keyword search stems both languages, text recognition is
+  Tesseract with `rus+eng`, and standard numbers such as `GOST R 21.101-2020` are searchable as one token or by parts.
 - **Hybrid search.** Keywords (SQLite FTS5) and meaning (embeddings) merged by reciprocal rank fusion. It also
   works with no embedding model configured: you get keyword search and a note on the Files page.
 - **One address for models.** MCP over HTTP at `/mcp` with the tools `search`, `read_file`, `list_files` and
@@ -23,8 +23,8 @@ Russian version: [README.ru.md](README.ru.md)
 You need Docker with Compose and about 4 GB of free memory for the document reader.
 
 ```bash
-git clone https://github.com/mahach666/docshelf
-cd docshelf
+git clone https://github.com/mahach666/EzRag
+cd EzRag
 docker compose up -d --build
 ```
 
@@ -65,11 +65,36 @@ Changing the embedding model re-embeds the files on the next **Index**; text ext
 
 ### Pictures, drawings, bad scans (vision model)
 
-Set an OpenAI-compatible **vision** endpoint on the Settings tab. DocShelf sends it figures, drawings and pages
+Set an OpenAI-compatible **vision** endpoint on the Settings tab. EzRag sends it figures, drawings and pages
 without a usable text layer and stores the answer as searchable text next to the image. Results are cached by
 image hash. Without a vision model, images are still stored and recognised text is still searched; you just get
 no descriptions. A CPU-only computer is too slow for a local vision model, so in practice this is a hosted model:
 **the pictures leave your machine**, so choose the endpoint accordingly.
+
+## Languages
+
+The web page speaks English, Russian, Spanish, Portuguese, French, German, Italian, Simplified Chinese (`zh-Hans`),
+Japanese and Korean. It starts in the language chosen in the selector at the top right, otherwise in the first
+language of the browser that EzRag has, otherwise in English (Traditional Chinese browsers get English).
+
+- The page is written in English and the English text is the key, as in NetIntelligentChat. Every other language
+  is one file `src/EzRag.Server/wwwroot/lang/<code>.json` of `"English text": "translation"`; a text that is
+  missing shows in English. `lang/languages.json` lists the languages with their own names.
+- To add a language, copy a file, translate the values, keep the `{placeholders}` and add the language to
+  `languages.json`, to `VisionPrompts.LanguageNames` and to the list in `LocalizationTests`. The tests check that
+  every table is complete, has no extra texts, keeps placeholders and technical names, and is written in its own
+  script.
+- The tables were written by a model, not by native speakers; corrections are welcome.
+- Text produced by the server itself (the labels `Drawing layers:` and `Image:` in the index, the messages of the
+  REST API, the MCP tools) is English. Notes about a file and its progress are sent as codes and shown in the
+  language of the page.
+- **Language of descriptions** (Settings, vision model): by default a picture is described in the language of the
+  text in it (English when it has none); you can fix any of the ten languages instead.
+- Documents may be in any language. Keyword search stems Russian words and plain Latin words (English rules); other
+  words (accented letters, Greek, ...) are matched as written, and Chinese or Japanese text is not split into words,
+  so there the search by meaning has to do the work (it is as good as your embedding model is in that language).
+  The images ship Tesseract data for English and Russian only: for other languages add `tesseract-ocr-<lang>`
+  packages to the Dockerfiles and list the codes in `EZRAG_OCR_LANGS`.
 
 ## Connect a model
 
@@ -77,11 +102,11 @@ The server address is `http://<host>:8765/mcp`, the key is on the **Connect** ta
 
 ```bash
 # Claude Code
-claude mcp add --transport http docshelf http://localhost:8765/mcp --header "Authorization: Bearer <KEY>"
+claude mcp add --transport http ezrag http://localhost:8765/mcp --header "Authorization: Bearer <KEY>"
 ```
 
 ```json
-{ "mcpServers": { "docshelf": { "url": "http://localhost:8765/mcp", "headers": { "Authorization": "Bearer <KEY>" } } } }
+{ "mcpServers": { "ezrag": { "url": "http://localhost:8765/mcp", "headers": { "Authorization": "Bearer <KEY>" } } } }
 ```
 
 Clients that cannot send headers can use `http://localhost:8765/mcp?key=<KEY>`. Clients that only speak stdio
@@ -98,31 +123,31 @@ Tools (read-only; nothing in MCP can change or delete your files):
 
 ## Settings and security
 
-- The server is bound to `127.0.0.1` by default. To use it from other computers set `DOCSHELF_BIND=0.0.0.0`
-  and a strong `DOCSHELF_TOKEN` in a `.env` file next to `docker-compose.yml`, and put it behind HTTPS.
-- Everything needs the access key (browser, REST, MCP). Without `DOCSHELF_TOKEN` a key is generated, written to the
-  server log (`docker compose logs docshelf`) and shown once to the first browser that opens the page on `localhost`
+- The server is bound to `127.0.0.1` by default. To use it from other computers set `EZRAG_BIND=0.0.0.0`
+  and a strong `EZRAG_TOKEN` in a `.env` file next to `docker-compose.yml`, and put it behind HTTPS.
+- Everything needs the access key (browser, REST, MCP). Without `EZRAG_TOKEN` a key is generated, written to the
+  server log (`docker compose logs ezrag`) and shown once to the first browser that opens the page on `localhost`
   or a local network address (not to another website's page, not under a public domain name); **Issue a new key**
-  on the Connect tab replaces it. On a server that other people can reach, set `DOCSHELF_TOKEN` yourself.
+  on the Connect tab replaces it. On a server that other people can reach, set `EZRAG_TOKEN` yourself.
 - The `docling` container is not published to the host: only the server talks to it.
 - API keys of model providers are stored in `settings.json` inside the volume (mode 0600) and are never sent
   back to the browser. Values given through the environment win over the page and are not written to disk.
 
 | Variable | Meaning |
 | --- | --- |
-| `DOCSHELF_TOKEN` | access key (otherwise generated) |
-| `DOCSHELF_BIND`, `DOCSHELF_PORT` | published address and port (compose) |
-| `DOCSHELF_EMBED_URL`, `_MODEL`, `_KEY`, `_QUERY_PREFIX`, `_DOCUMENT_PREFIX` | embedding endpoint |
-| `DOCSHELF_VISION_URL`, `_MODEL`, `_KEY` | vision endpoint |
-| `DOCSHELF_OCR_ENGINE`, `DOCSHELF_OCR_LANGS` | `auto`, `tesseract`, `rapidocr`, `easyocr`, `off`; languages (default `rus,eng`) |
-| `DOCSHELF_DOCLING_URL` | address of docling-serve (compose sets `http://docling:5001`) |
-| `DOCSHELF_DATA` | data folder (`/data` in the image) |
-| `DOCSHELF_MAX_UPLOAD_MB` | upload size limit (600) |
-| `DOCSHELF_PUBLIC_URL` | address shown on the Connect tab when the server sits behind a proxy |
-| `DOCSHELF_PRELOAD_MODELS=0` | build argument: leave the Docling models out of the image (downloaded on first use) |
+| `EZRAG_TOKEN` | access key (otherwise generated) |
+| `EZRAG_BIND`, `EZRAG_PORT` | published address and port (compose) |
+| `EZRAG_EMBED_URL`, `_MODEL`, `_KEY`, `_QUERY_PREFIX`, `_DOCUMENT_PREFIX` | embedding endpoint |
+| `EZRAG_VISION_URL`, `_MODEL`, `_KEY` | vision endpoint |
+| `EZRAG_OCR_ENGINE`, `EZRAG_OCR_LANGS` | `auto`, `tesseract`, `rapidocr`, `easyocr`, `off`; Tesseract languages (default `rus,eng`, the ones in the images) |
+| `EZRAG_DOCLING_URL` | address of docling-serve (compose sets `http://docling:5001`) |
+| `EZRAG_DATA` | data folder (`/data` in the image) |
+| `EZRAG_MAX_UPLOAD_MB` | upload size limit (600) |
+| `EZRAG_PUBLIC_URL` | address shown on the Connect tab when the server sits behind a proxy |
+| `EZRAG_PRELOAD_MODELS=0` | build argument: leave the Docling models out of the image (downloaded on first use) |
 
-Data (files, index, settings) lives in the `docshelf-data` volume. Back it up with
-`docker run --rm -v docshelf-data:/data -v "$PWD":/backup busybox tar czf /backup/docshelf-data.tgz -C /data .`.
+Data (files, index, settings) lives in the `ezrag-data` volume. Back it up with
+`docker run --rm -v ezrag-data:/data -v "$PWD":/backup busybox tar czf /backup/ezrag-data.tgz -C /data .`.
 
 ## Limits worth knowing
 
@@ -143,17 +168,18 @@ You need the .NET 10 SDK. For the readers' external programs: Tesseract with Rus
 ```bash
 dotnet build
 dotnet test                                   # unit and integration tests, no network or keys
-DOCSHELF_DATA=./data dotnet run --project src/DocShelf.Server   # http://localhost:8765
+EZRAG_DATA=./data dotnet run --project src/EzRag.Server   # http://localhost:8765
 ```
 
-Layout: `src/DocShelf.Core` (readers, storage, search, indexing), `src/DocShelf.Server` (REST, MCP, web page),
-`tests/DocShelf.Tests`, `docker/docling` (the document reader image).
+Layout: `src/EzRag.Core` (readers, storage, search, indexing), `src/EzRag.Server` (REST, MCP, web page),
+`tests/EzRag.Tests`, `docker/docling` (the document reader image).
 
 Tests use a fake embedder and a fake vision model (`base_url` `fake:`) and a stand-in for docling-serve that
 answers with captured Docling output, so they need no network or keys.
 
-**Test corpus.** `tests/corpus` holds 30 generated Russian files of all supported formats (scans, a photographed
-page, drawings, old Office files, ...) with a `manifest.json` of what must be found. Check any running server
+**Test corpus.** `tests/corpus` holds 30 generated files of all supported formats (scans, a photographed
+page, drawings, old Office files, ...) with a `manifest.json` of what must be found. The documents are in Russian on
+purpose: it is the hardest case for stemming and recognition, and test data is not translated. Check any running server
 against it, using only REST and MCP:
 
 ```bash

@@ -33,9 +33,9 @@ jobs:
       - name: Server on the test corpus (no Docling, so PDFs and scans go through Tesseract)
         run: |
           pip install httpx
-          export DOCSHELF_DATA="$RUNNER_TEMP/data" DOCSHELF_TOKEN=ci-key DOCSHELF_PORT=8765 \
-                 DOCSHELF_EMBED_URL=fake: DOCSHELF_EMBED_MODEL=fake DOCSHELF_VISION_URL=fake: DOCSHELF_VISION_MODEL=fake
-          dotnet src/DocShelf.Server/bin/Release/net10.0/DocShelf.dll > "$RUNNER_TEMP/server.log" 2>&1 &
+          export EZRAG_DATA="$RUNNER_TEMP/data" EZRAG_TOKEN=ci-key EZRAG_PORT=8765 \
+                 EZRAG_EMBED_URL=fake: EZRAG_EMBED_MODEL=fake EZRAG_VISION_URL=fake: EZRAG_VISION_MODEL=fake
+          dotnet src/EzRag.Server/bin/Release/net10.0/EzRag.dll > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/healthz && break; sleep 1; done
           python scripts/corpus_eval.py http://127.0.0.1:8765 ci-key --skip docling,vision,semantic
       - name: Server log
@@ -52,11 +52,11 @@ jobs:
         run: docker compose build
       - name: Start with fake embedding and vision providers
         env:
-          DOCSHELF_TOKEN: ci-key
-          DOCSHELF_EMBED_URL: "fake:"
-          DOCSHELF_EMBED_MODEL: fake
-          DOCSHELF_VISION_URL: "fake:"
-          DOCSHELF_VISION_MODEL: fake
+          EZRAG_TOKEN: ci-key
+          EZRAG_EMBED_URL: "fake:"
+          EZRAG_EMBED_MODEL: fake
+          EZRAG_VISION_URL: "fake:"
+          EZRAG_VISION_MODEL: fake
         run: |
           docker compose up -d
           for i in $(seq 1 90); do

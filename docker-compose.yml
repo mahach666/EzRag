@@ -1,49 +1,49 @@
 # Start:   docker compose up -d --build        then open http://localhost:8765
 # With a local embedding model (Ollama, nothing leaves the machine):
 #          docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
-# Two containers: "docshelf" (this server) and "docling" (reads PDFs, Office files, HTML and scans).
-# DocShelf also starts and works without "docling" (text, code, drawings, PDFs with a text layer and
+# Two containers: "ezrag" (this server) and "docling" (reads PDFs, Office files, HTML and scans).
+# EzRag also starts and works without "docling" (text, code, drawings, PDFs with a text layer and
 # pictures are read directly); the formats that need it say so in the file list.
-name: docshelf
+name: ezrag
 
 services:
-  docshelf:
+  ezrag:
     build:
       context: .
-    image: docshelf:local
+    image: ezrag:local
     restart: unless-stopped
     ports:
-      # Only this computer by default. Use DOCSHELF_BIND=0.0.0.0 (and set DOCSHELF_TOKEN) to share it on the network.
-      - "${DOCSHELF_BIND:-127.0.0.1}:${DOCSHELF_PORT:-8765}:8765"
+      # Only this computer by default. Use EZRAG_BIND=0.0.0.0 (and set EZRAG_TOKEN) to share it on the network.
+      - "${EZRAG_BIND:-127.0.0.1}:${EZRAG_PORT:-8765}:8765"
     volumes:
-      - docshelf-data:/data
+      - ezrag-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - docling
     environment:
-      DOCSHELF_DOCLING_URL: http://docling:5001
+      EZRAG_DOCLING_URL: http://docling:5001
       # All optional: empty means "set it in the web page instead". A value here wins over the page.
-      DOCSHELF_TOKEN: ${DOCSHELF_TOKEN:-}
-      DOCSHELF_EMBED_URL: ${DOCSHELF_EMBED_URL:-}
-      DOCSHELF_EMBED_MODEL: ${DOCSHELF_EMBED_MODEL:-}
-      DOCSHELF_EMBED_KEY: ${DOCSHELF_EMBED_KEY:-}
-      DOCSHELF_VISION_URL: ${DOCSHELF_VISION_URL:-}
-      DOCSHELF_VISION_MODEL: ${DOCSHELF_VISION_MODEL:-}
-      DOCSHELF_VISION_KEY: ${DOCSHELF_VISION_KEY:-}
-      DOCSHELF_OCR_ENGINE: ${DOCSHELF_OCR_ENGINE:-}
-      DOCSHELF_OCR_LANGS: ${DOCSHELF_OCR_LANGS:-}
+      EZRAG_TOKEN: ${EZRAG_TOKEN:-}
+      EZRAG_EMBED_URL: ${EZRAG_EMBED_URL:-}
+      EZRAG_EMBED_MODEL: ${EZRAG_EMBED_MODEL:-}
+      EZRAG_EMBED_KEY: ${EZRAG_EMBED_KEY:-}
+      EZRAG_VISION_URL: ${EZRAG_VISION_URL:-}
+      EZRAG_VISION_MODEL: ${EZRAG_VISION_MODEL:-}
+      EZRAG_VISION_KEY: ${EZRAG_VISION_KEY:-}
+      EZRAG_OCR_ENGINE: ${EZRAG_OCR_ENGINE:-}
+      EZRAG_OCR_LANGS: ${EZRAG_OCR_LANGS:-}
 
   docling:
     build:
       context: docker/docling
       args:
-        PRELOAD_MODELS: ${DOCSHELF_PRELOAD_MODELS:-1}
-    image: docshelf-docling:local
+        PRELOAD_MODELS: ${EZRAG_PRELOAD_MODELS:-1}
+    image: ezrag-docling:local
     restart: unless-stopped
-    # Not published: only DocShelf talks to it, inside the compose network.
+    # Not published: only EzRag talks to it, inside the compose network.
     expose:
       - "5001"
 
 volumes:
-  docshelf-data:
+  ezrag-data:

@@ -1,6 +1,6 @@
-# Adds a local Ollama with a multilingual embedding model and points DocShelf at it.
+# Adds a local Ollama with a multilingual embedding model and points EzRag at it.
 # docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
-# The first start downloads the Ollama image (about 8 GB) and then the model (about 0.6 GB); DocShelf starts when
+# The first start downloads the Ollama image (about 8 GB) and then the model (about 0.6 GB); EzRag starts when
 # both are there. Expect a long wait on a slow connection.
 services:
   ollama:
@@ -22,16 +22,16 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["ollama", "pull", "${DOCSHELF_OLLAMA_MODEL:-qwen3-embedding:0.6b}"]
+    entrypoint: ["ollama", "pull", "${EZRAG_OLLAMA_MODEL:-qwen3-embedding:0.6b}"]
 
-  docshelf:
+  ezrag:
     depends_on:
       ollama-pull:
         condition: service_completed_successfully
     environment:
-      DOCSHELF_EMBED_URL: http://ollama:11434/v1
-      DOCSHELF_EMBED_MODEL: ${DOCSHELF_OLLAMA_MODEL:-qwen3-embedding:0.6b}
-      DOCSHELF_EMBED_QUERY_PREFIX: "Instruct: Given a question, retrieve passages that answer it\\nQuery: "
+      EZRAG_EMBED_URL: http://ollama:11434/v1
+      EZRAG_EMBED_MODEL: ${EZRAG_OLLAMA_MODEL:-qwen3-embedding:0.6b}
+      EZRAG_EMBED_QUERY_PREFIX: "Instruct: Given a question, retrieve passages that answer it\\nQuery: "
 
 volumes:
   ollama-models:
