@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+**/bin
+**/obj
+data
+tests
+scripts
+tools
+docs
+docker
+*.md
+!README.md

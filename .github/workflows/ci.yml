@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build, tests, corpus check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Programs the readers call (Tesseract with Russian, LibreOffice)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng \
+            libreoffice-writer libreoffice-calc libreoffice-impress fonts-dejavu-core fonts-liberation
+      - run: dotnet build -c Release
+      - name: Unit and integration tests
+        run: dotnet test -c Release --no-build
+      - name: Server on the test corpus (no Docling, so PDFs and scans go through Tesseract)
+        run: |
+          pip install httpx
+          export DOCSHELF_DATA="$RUNNER_TEMP/data" DOCSHELF_TOKEN=ci-key DOCSHELF_PORT=8765 \
+                 DOCSHELF_EMBED_URL=fake: DOCSHELF_EMBED_MODEL=fake DOCSHELF_VISION_URL=fake: DOCSHELF_VISION_MODEL=fake
+          dotnet src/DocShelf.Server/bin/Release/net10.0/DocShelf.dll > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/healthz && break; sleep 1; done
+          python scripts/corpus_eval.py http://127.0.0.1:8765 ci-key --skip docling,vision,semantic
+      - name: Server log
+        if: always()
+        run: tail -n 100 "$RUNNER_TEMP/server.log" || true
+
+  docker:
+    name: Images and corpus check with the real Docling
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both images (Docling models are baked into the second one)
+        run: docker compose build
+      - name: Start with fake embedding and vision providers
+        env:
+          DOCSHELF_TOKEN: ci-key
+          DOCSHELF_EMBED_URL: "fake:"
+          DOCSHELF_EMBED_MODEL: fake
+          DOCSHELF_VISION_URL: "fake:"
+          DOCSHELF_VISION_MODEL: fake
+        run: |
+          docker compose up -d
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8765/healthz >/dev/null \
+               && [ "$(curl -fsS -H 'Authorization: Bearer ci-key' http://127.0.0.1:8765/api/status | python3 -c 'import sys,json; print(json.load(sys.stdin)["capabilities"]["docling"])')" = "True" ]; then
+              echo ready; exit 0
+            fi
+            sleep 5
+          done
+          docker compose logs
+          exit 1
+      - name: Corpus check (every format, OCR of the Russian scans, MCP)
+        run: |
+          pip install httpx
+          python scripts/corpus_eval.py http://127.0.0.1:8765 ci-key --skip vision,semantic
+      - name: Container logs
+        if: always()
+        run: docker compose logs --tail 200
