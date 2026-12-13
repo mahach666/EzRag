@@ -2,7 +2,9 @@
 
 A release is a tag `vX.Y.Z`. The tag starts `.github/workflows/release.yml`, which checks the version, builds, runs the
 tests, packs the `EzRag` .NET tool, starts the installed tool once as a smoke test, creates a GitHub Release with the
-package and `SHA256SUMS.txt`, and then pushes the package to nuget.org.
+package and `SHA256SUMS.txt`, and then pushes the package to nuget.org. A second workflow, `.github/workflows/images.yml`,
+builds the two Docker images and pushes them to `ghcr.io/mahach666/ezrag` and `ghcr.io/mahach666/ezrag-docling`
+(tags `X.Y.Z` and `latest`, `linux/amd64`), then starts them once as a smoke test.
 
 Only the `EzRag` tool package is published. `EzRag.Core` is a project of the tool, not a package of its own: it depends
 on a prerelease of Lucene.Net, which nuget.org does not accept in a stable package (`NU5104`).
@@ -19,7 +21,11 @@ on a prerelease of Lucene.Net, which nuget.org does not accept in a stable packa
    rules; add **Required reviewers** if every push to nuget.org should wait for a click.
 4. **GitHub Actions must be able to run.** If the account's billing is blocked, jobs end with zero steps and "recent account
    payments have failed or your spending limit needs to be increased": fix Billing & plans first.
-5. A new package ID is validated before it is listed, so the first version can take several minutes to appear. If nuget.org
+5. **GHCR packages.** A package that a workflow creates is private. After the first run open the profile's Packages, then
+   `ezrag` and `ezrag-docling`, Package settings, Change visibility, Public (GitHub has no API for it). Do it once for each
+   of the two packages; later versions keep the setting. To build the images of a tag that was pushed before `images.yml`
+   existed, run the workflow by hand (Actions / Images / Run workflow) and type the tag.
+6. A new package ID is validated before it is listed, so the first version can take several minutes to appear. If nuget.org
    refuses the first push of a new ID through the policy, push `EzRag.<version>.nupkg` once by hand with an API key that is
    scoped to that ID and delete the key afterwards.
 

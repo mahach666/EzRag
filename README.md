@@ -39,6 +39,17 @@ document reader with its layout and table models baked in so that nothing is dow
 3. **Try search:** try a query on that tab before connecting a model.
 4. **Connect:** copy the snippet for your client.
 
+### Prebuilt images
+
+Each release also publishes both images to the GitHub Container registry, so you can skip the build:
+`ghcr.io/mahach666/ezrag` and `ghcr.io/mahach666/ezrag-docling`, tagged with the version (`0.1.0`) and `latest`
+(`linux/amd64`).
+
+```bash
+export EZRAG_IMAGE=ghcr.io/mahach666/ezrag:0.1.0 EZRAG_DOCLING_IMAGE=ghcr.io/mahach666/ezrag-docling:0.1.0
+docker compose pull && docker compose up -d --no-build
+```
+
 ### Install as a .NET tool
 
 If you do not want Docker, EzRag is also a [.NET global tool](https://www.nuget.org/packages/EzRag). You need the
