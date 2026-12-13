@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EzRag.Core/EzRag.Core.csproj" />
+    <Project Path="src/EzRag.Server/EzRag.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EzRag.Tests/EzRag.Tests.csproj" />
+  </Folder>
+</Solution>

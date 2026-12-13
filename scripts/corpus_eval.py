@@ -1,4 +1,4 @@
-"""Quality check of a running DocShelf server on the synthetic corpus in tests/corpus.
+"""Quality check of a running EzRag server on the synthetic corpus in tests/corpus.
 
     python scripts/corpus_eval.py http://127.0.0.1:8765 <access key> [--skip vision,semantic]
 
@@ -8,7 +8,7 @@ It uploads the corpus (keeping folder names), presses Index, then checks against
   * OCR word recall of the scans and photos reaches the per-file minimum;
   * pictures without text are kept as pictures;
   * each query finds one of the expected files in the top 3.
-Only REST is used, so it works with any implementation of the DocShelf API. Files and queries that need
+Only REST is used, so it works with any implementation of the EzRag API. Files and queries that need
 a capability you do not have are skipped with --skip (tags: docling, soffice, ocr, vision, semantic).
 By default `vision` and `semantic` are skipped because they need real model endpoints.
 """
