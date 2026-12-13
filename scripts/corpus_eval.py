@@ -126,6 +126,9 @@ def main() -> int:
                 )
         if spec.get("picture_only") and not any(c["kind"] == "figure" and c["has_image"] for c in chunks):
             fail(f"{rel}: expected a picture chunk with the image kept")
+        # a vector drawing saved as PDF has a text layer, yet its page must still be drawn and described when a vision model is set
+        if spec.get("page_picture") and "vision" not in skip and not any(c["kind"] == "figure" and c["has_image"] for c in chunks):
+            fail(f"{rel}: expected a described picture of the drawing page")
         if "pages" in spec and f["pages"] != spec["pages"]:
             fail(f"{rel}: {f['pages']} pages, expected {spec['pages']}")
         print(f"  {rel}: {f['chunks']} chunks {kinds} parser={f.get('parser')} {'; '.join(notes)}")

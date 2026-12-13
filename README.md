@@ -76,7 +76,7 @@ the ones you need and make them available on `PATH`. The Docker setup above has 
 | --- | --- |
 | Text, Markdown, CSV, source code (UTF-8, UTF-16, Windows-1251, cp866) | the server itself |
 | DXF and DWG drawings | the server itself: texts (model space and sheet layouts), title-block attributes, dimensions, layers, plus pictures it draws itself: model space and up to three sheets (lines, arcs, polylines, blocks, texts; hatches, view windows and 3D are simplified) |
-| PDF | Docling (layout, tables, OCR). If Docling does not answer: the text layer, and Tesseract for pages without text |
+| PDF | Docling (layout, tables, OCR). If Docling does not answer: the text layer, and Tesseract for pages without text. With a vision model set, a page that is mostly vector lines (a CAD sheet saved as PDF) is also drawn and described, next to its text |
 | Images and scans (PNG, JPEG, TIFF incl. multi-page fax, BMP, GIF, WebP) | Docling OCR, plus plain Tesseract when Docling finds much less text than Tesseract does (scanned tables); without Docling, Tesseract alone (table grids are erased first). Phone photos stored sideways (EXIF) are turned upright; a multi-page TIFF is read like a scanned PDF |
 | Word, Excel, PowerPoint, HTML, EPUB | Docling |
 | `.doc .xls .ppt .rtf .odt .ods .odp` | converted by LibreOffice to the modern format, then Docling |
@@ -122,7 +122,8 @@ language of the browser that EzRag has, otherwise in English (Traditional Chines
   REST API, the MCP tools) is English. Notes about a file and its progress are sent as codes and shown in the
   language of the page.
 - **Language of descriptions** (Settings, vision model): by default a picture is described in the language of the
-  text in it (English when it has none); you can fix any of the ten languages instead.
+  document's own text (Cyrillic text means Russian; Chinese, Japanese and Korean are told apart too), otherwise the model
+  follows the text in the picture and uses English when there is none; you can fix any of the ten languages instead.
 - Documents may be in any language. Keyword search stems Russian words and plain Latin words (English rules); other
   words (accented letters, Greek, ...) are matched as written, and Chinese or Japanese text is not split into words,
   so there the search by meaning has to do the work (it is as good as your embedding model is in that language).

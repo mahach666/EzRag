@@ -103,7 +103,8 @@
       "must": [
         "Разрез 1-1",
         "21-ПЗ-АР"
-      ]
+      ],
+      "page_picture": true
     },
     "pdf/mixed.pdf": {
       "must": [
