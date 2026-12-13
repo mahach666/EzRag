@@ -40,12 +40,26 @@ public sealed partial class PlainExtractor : IExtractor
         catch (DecoderFallbackException)
         {
         }
+        // Not UTF-8: Windows-1251 and DOS (cp866) are the Russian legacy code pages. Take the one that reads like text.
+        var best = "";
+        var bestScore = -1.0;
         foreach (var name in new[] { "windows-1251", "cp866" })
         {
             var text = Encoding.GetEncoding(name).GetString(raw);
-            if (name == "windows-1251" || text.Take(2000).Count(char.IsLetter) > 20) return text;
+            var score = Plausibility(text);
+            if (score > bestScore) { best = text; bestScore = score; }
         }
-        return Encoding.UTF8.GetString(raw);
+        return best;
+    }
+
+    /// <summary>Share of characters that normal Russian/English text uses (wrong code pages produce rare letters and box drawing).</summary>
+    private static double Plausibility(string text)
+    {
+        var sample = text.Length > 4000 ? text[..4000] : text;
+        if (sample.Length == 0) return 0;
+        var good = sample.Count(c => c is (>= 'а' and <= 'я') or (>= 'А' and <= 'Я') or 'ё' or 'Ё' or ' ' or '\n' or '\r' or '\t'
+            or (>= '!' and <= '~') or '№' or '«' or '»' or '—' or '–' or '°' or '…');
+        return (double)good / sample.Length;
     }
 
     public Task<ParsedDocument> ExtractAsync(string path, string outDir, ExtractOptions opts, CancellationToken ct)

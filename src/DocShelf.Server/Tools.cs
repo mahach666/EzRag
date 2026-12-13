@@ -1,3 +1,5 @@
+// The parameter names are the tool contract that agents see (snake_case), so they are not renamed to C# style.
+#pragma warning disable CA1707
 using System.ComponentModel;
 using System.Text;
 using DocShelf.Models;
@@ -61,7 +63,7 @@ public sealed class DocShelfTools(DocShelfCore core)
         [Description("File name as shown by list_files (a part of the name is enough if it is unique).")] string file,
         [Description("Only this page (1-based), when the file has pages.")] int? page = null,
         [Description("Character offset to continue reading a long file.")] int offset = 0,
-        [Description("Maximum characters to return (up to 30000).")] int maxChars = 12000)
+        [Description("Maximum characters to return (up to 30000).")] int max_chars = 12000)
     {
         var row = Resolve(file, 5);
         if (row.Status != "indexed") throw new McpException($"The file is not indexed yet (status: {row.Status}).");
@@ -71,7 +73,7 @@ public sealed class DocShelfTools(DocShelfCore core)
         var text = string.Join("\n\n", chunks.Select(c =>
             $"[{c.Kind}{(c.PageFrom is > 0 ? $", p. {c.PageFrom}" : "")}] {c.Text}"));
         if (text.Length == 0) return page is not null ? "No text on that page." : "The file has no text.";
-        maxChars = Math.Clamp(maxChars, 500, 30000);
+        var maxChars = Math.Clamp(max_chars, 500, 30000);
         offset = Math.Clamp(offset, 0, text.Length);
         var part = text.Substring(offset, Math.Min(maxChars, text.Length - offset));
         var tail = text.Length - (offset + part.Length);
@@ -94,12 +96,12 @@ public sealed class DocShelfTools(DocShelfCore core)
     [McpServerTool(Name = "get_image", ReadOnly = true)]
     [Description("Return a picture to look at: the figure/drawing/page behind a search hit, or a page of a PDF. Use chunk_id from a search result that says a picture is available, or give file and page.")]
     public ContentBlock GetImage(
-        [Description("Fragment id from a search result.")] long? chunkId = null,
+        [Description("Fragment id from a search result.")] long? chunk_id = null,
         [Description("File name (for a page of a PDF or a picture).")] string? file = null,
         [Description("Page number, 1-based.")] int? page = null)
     {
         (byte[] Data, string Mime)? image;
-        if (chunkId is { } id)
+        if (chunk_id is { } id)
         {
             image = core.ChunkImage(id) ?? throw new McpException("That fragment has no picture.");
         }

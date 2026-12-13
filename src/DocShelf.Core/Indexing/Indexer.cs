@@ -103,7 +103,7 @@ public sealed class Indexer(DocShelfCore core)
         var chunks = Chunker.Build(parsed.Blocks, title);
         if (chunks.Count == 0)
         {
-            if (parsed.Blocks.Any(b => b.Type is BlockType.Figure or BlockType.PageImage))
+            if (parsed.Blocks.Any(b => b.Type is BlockType.Figure or BlockType.PageImage) || warnings.Any(w => w.Code == "poor_pages_no_vision"))
                 throw new ExtractorException(
                     "No readable text. This looks like a scan or a picture: connect a vision model in Settings or install text recognition (Tesseract).");
             throw new ExtractorException("No text, tables or pictures were found in this file.");
