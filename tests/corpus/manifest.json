@@ -1,0 +1,465 @@
+{
+  "files": {
+    "text/notes.md": {
+      "must": [
+        "Лифты проверяются раз в год",
+        "главный механик"
+      ]
+    },
+    "text/instruction.txt": {
+      "must": [
+        "страховочной привязью",
+        "анкерные точки"
+      ]
+    },
+    "text/prices_cp1251.csv": {
+      "must": [
+        "Цемент М500",
+        "68 900"
+      ]
+    },
+    "text/log_utf16.txt": {
+      "must": [
+        "Ошибка соединения с базой данных"
+      ]
+    },
+    "text/regulation.html": {
+      "must": [
+        "Регламент приёмки бетонных работ",
+        "Защитный слой"
+      ],
+      "must_not": [
+        "не должно попасть в индекс"
+      ]
+    },
+    "text/handbook.epub": {
+      "must": [
+        "Приёмка бетонных работ",
+        "защитного слоя арматуры"
+      ]
+    },
+    "code/RebarCalculator.cs": {
+      "must": [
+        "CalculateRebarMass",
+        "Расчёт массы арматуры"
+      ]
+    },
+    "code/load_combinations.py": {
+      "must": [
+        "Сочетания нагрузок"
+      ]
+    },
+    "code/material_usage.sql": {
+      "must": [
+        "material_usage"
+      ]
+    },
+    "code/settings.xml": {
+      "must": [
+        "Каталог шаблонов отчётов"
+      ]
+    },
+    "office/technical_spec.docx": {
+      "needs": [
+        "docling"
+      ],
+      "must": [
+        "ГОСТ 30247.0-94",
+        "водонепроницаемости W8",
+        "Плотность, кг/м3"
+      ]
+    },
+    "office/materials.xlsx": {
+      "needs": [
+        "docling"
+      ],
+      "must": [
+        "Сталь С345",
+        "Масса 1 м, кг"
+      ]
+    },
+    "office/kickoff.pptx": {
+      "needs": [
+        "docling"
+      ],
+      "must": [
+        "Пилотный запуск модуля планируется на март"
+      ]
+    },
+    "pdf/standard_text.pdf": {
+      "needs": [
+        "docling"
+      ],
+      "must": [
+        "ГОСТ Р 21.101-2020",
+        "Основная надпись",
+        "297×420"
+      ]
+    },
+    "pdf/drawing_sheet.pdf": {
+      "needs": [
+        "docling"
+      ],
+      "must": [
+        "Разрез 1-1",
+        "21-ПЗ-АР"
+      ]
+    },
+    "pdf/mixed.pdf": {
+      "needs": [
+        "docling"
+      ],
+      "must": [
+        "Бетонирование фундаментной плиты завершено 18 марта"
+      ]
+    },
+    "pdf/scan_2pages.pdf": {
+      "needs": [
+        "docling",
+        "ocr"
+      ],
+      "ocr_truth": "ПРИЛОЖЕНИЕ Б Нормы расхода огнезащитного состава  Для обеспечения предела огнестойкости R90 стальных колонн толщина покрытия составляет 2,4 мм, расход состава 3,1 кг на квадратный метр.  Огнезащитная обработка выполняется при температуре воздуха не ниже +5 °C. Журнал входного контроля  Акт № 47 от 12.03.2026  Принят арматурный прокат класса А500С диаметром 16 мм, партия 24 тонны, сертификат № 5589.  Замечаний по качеству не выявлено.",
+      "min_recall": 0.85,
+      "pages": 2
+    },
+    "images/photo_page.jpg": {
+      "needs": [
+        "docling",
+        "ocr"
+      ],
+      "ocr_truth": "Протокол совещания № 12  Присутствовали: главный инженер Петров, прораб Сидоров.  Решили: заменить бетон класса B30 на B35 для фундаментной плиты.  Срок выполнения до 20 апреля 2026 года.",
+      "min_recall": 0.8
+    },
+    "images/stamp_titleblock.png": {
+      "needs": [
+        "docling",
+        "ocr"
+      ],
+      "ocr_truth": "Объект Жилой дом № 5 Шифр 21-ПЗ-АР Стадия Р Лист 3 Листов 12 Разработал Иванов Проверил Кузнецов Наименование План первого этажа",
+      "min_recall": 0.7
+    },
+    "images/section_a_a.png": {
+      "needs": [
+        "docling",
+        "ocr"
+      ],
+      "ocr_truth": "Разрез А-А Отм. +3,600 Отм. 0,000 Фундаментная плита h=400 Масштаб 1:50",
+      "min_recall": 0.7
+    },
+    "images/scan_table.png": {
+      "needs": [
+        "docling",
+        "ocr"
+      ],
+      "ocr_truth": "Сортамент прокатных профилей Двутавр 20Б1 21,0 Двутавр 25Б1 27,9 Швеллер 20П 18,4",
+      "min_recall": 0.3,
+      "hard": true
+    },
+    "images/site_photo.jpg": {
+      "needs": [
+        "vision"
+      ],
+      "picture_only": true
+    },
+    "drawings/plan_floor1.dxf": {
+      "must": [
+        "101 Холл",
+        "102 Кабинет",
+        "Экспликация помещений",
+        "21-ПЗ-АР",
+        "Жилой дом № 5"
+      ]
+    },
+    "drawings/detail_k1.dxf": {
+      "must": [
+        "Узел К-1",
+        "Анкерные болты М24",
+        "Сталь С345"
+      ]
+    },
+    "legacy/old_spec.doc": {
+      "needs": [
+        "docling",
+        "soffice"
+      ],
+      "must": [
+        "ГОСТ 30247.0-94"
+      ]
+    },
+    "legacy/old_materials.xls": {
+      "needs": [
+        "docling",
+        "soffice"
+      ],
+      "must": [
+        "Сталь С345"
+      ]
+    },
+    "legacy/old_kickoff.ppt": {
+      "needs": [
+        "docling",
+        "soffice"
+      ],
+      "must": [
+        "Пилотный запуск модуля"
+      ]
+    },
+    "legacy/prices.ods": {
+      "needs": [
+        "docling",
+        "soffice"
+      ],
+      "must": [
+        "Сталь С345"
+      ]
+    },
+    "legacy/letter.rtf": {
+      "needs": [
+        "docling",
+        "soffice"
+      ],
+      "must": [
+        "Письмо о переносе сроков поставки"
+      ]
+    },
+    "legacy/memo.odt": {
+      "needs": [
+        "docling",
+        "soffice"
+      ],
+      "must": [
+        "Служебная записка"
+      ]
+    }
+  },
+  "queries": [
+    {
+      "q": "предел огнестойкости R90 толщина покрытия",
+      "expect": [
+        "pdf/scan_2pages.pdf"
+      ],
+      "needs": [
+        "ocr"
+      ],
+      "note": ""
+    },
+    {
+      "q": "акт входного контроля арматура А500С",
+      "expect": [
+        "pdf/scan_2pages.pdf"
+      ],
+      "needs": [
+        "ocr"
+      ],
+      "note": ""
+    },
+    {
+      "q": "заменить бетон на B35 фундаментная плита",
+      "expect": [
+        "images/photo_page.jpg"
+      ],
+      "needs": [
+        "ocr"
+      ],
+      "note": ""
+    },
+    {
+      "q": "шифр 21-ПЗ-АР лист 3",
+      "expect": [
+        "drawings/plan_floor1.dxf",
+        "images/stamp_titleblock.png",
+        "pdf/drawing_sheet.pdf"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "ГОСТ Р 21.101-2020",
+      "expect": [
+        "pdf/standard_text.pdf",
+        "text/regulation.html"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "формат А3 размер 297×420",
+      "expect": [
+        "pdf/standard_text.pdf"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "масса 1 м двутавр 25Б1",
+      "expect": [
+        "images/scan_table.png",
+        "pdf/mixed.pdf"
+      ],
+      "needs": [
+        "ocr"
+      ],
+      "note": ""
+    },
+    {
+      "q": "плотность стали С345",
+      "expect": [
+        "office/materials.xlsx",
+        "office/technical_spec.docx"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "расчёт массы арматуры",
+      "expect": [
+        "code/RebarCalculator.cs"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "Кабинет 102 экспликация помещений",
+      "expect": [
+        "drawings/plan_floor1.dxf"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "анкерные болты М24",
+      "expect": [
+        "drawings/detail_k1.dxf"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "цена цемента тонна",
+      "expect": [
+        "text/prices_cp1251.csv"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "ошибка соединения с базой данных",
+      "expect": [
+        "text/log_utf16.txt"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "разрез А-А отметка +3,600",
+      "expect": [
+        "images/section_a_a.png",
+        "pdf/mixed.pdf"
+      ],
+      "needs": [
+        "ocr"
+      ],
+      "note": ""
+    },
+    {
+      "q": "огнестойкость несущих конструкций ГОСТ 30247.0-94",
+      "expect": [
+        "office/technical_spec.docx"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "пилотный запуск модуля март",
+      "expect": [
+        "office/kickoff.pptx"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "приёмка бетонных работ глава 2",
+      "expect": [
+        "text/handbook.epub",
+        "text/regulation.html"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "лифты проверяются раз в год",
+      "expect": [
+        "text/notes.md"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "страховочная привязь работы на высоте",
+      "expect": [
+        "text/instruction.txt"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "прочность бетона на 7 сутки",
+      "expect": [
+        "pdf/mixed.pdf"
+      ],
+      "needs": [],
+      "note": ""
+    },
+    {
+      "q": "перенос срока поставки колонн К-1",
+      "expect": [
+        "legacy/letter.rtf"
+      ],
+      "needs": [
+        "soffice"
+      ],
+      "note": ""
+    },
+    {
+      "q": "приказ ответственный за приёмку арматуры Орлов",
+      "expect": [
+        "legacy/memo.odt"
+      ],
+      "needs": [
+        "soffice"
+      ],
+      "note": ""
+    },
+    {
+      "q": "как долго конструкция выдерживает огонь",
+      "expect": [
+        "office/technical_spec.docx",
+        "pdf/scan_2pages.pdf"
+      ],
+      "needs": [
+        "semantic"
+      ],
+      "note": "paraphrase, needs real embeddings"
+    },
+    {
+      "q": "сколько стоит арматура",
+      "expect": [
+        "text/prices_cp1251.csv"
+      ],
+      "needs": [
+        "semantic"
+      ],
+      "note": "paraphrase, needs real embeddings"
+    },
+    {
+      "q": "башенный кран на строительной площадке",
+      "expect": [
+        "images/site_photo.jpg"
+      ],
+      "needs": [
+        "vision"
+      ],
+      "note": "needs a real vision model"
+    }
+  ]
+}

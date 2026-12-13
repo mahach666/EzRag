@@ -137,7 +137,7 @@ def create_app(core: Core | None = None) -> FastAPI:
         return {"ok": True, "deleted": len(ids)}
 
     @app.get("/api/files/{file_id}/chunks", dependencies=auth)
-    def file_chunks(file_id: int, offset: int = 0, limit: int = Query(60, le=200)):
+    def file_chunks(file_id: int, offset: int = 0, limit: int = Query(60, le=200), full: bool = False):
         row = core.db.get_file(file_id)
         if row is None:
             raise HTTPException(404, "No such file")
@@ -150,8 +150,8 @@ def create_app(core: Core | None = None) -> FastAPI:
                 "page_to": c["page_to"],
                 "heading": c["heading"],
                 "has_image": bool(c["image"]),
-                "text": c["text"][:900],
-                "truncated": len(c["text"]) > 900,
+                "text": c["text"] if full else c["text"][:900],
+                "truncated": (not full) and len(c["text"]) > 900,
             }
             for c in rows[offset : offset + limit]
         ]
