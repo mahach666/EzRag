@@ -18,15 +18,28 @@ public static class ServerApp
 {
     public static readonly string Version = typeof(ServerApp).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
 
+    /// <summary>
+    /// EZRAG_DATA, otherwise a folder of the current user: a tool installed with "dotnet tool install" must not write
+    /// its library into whatever folder it was started from.
+    /// </summary>
+    public static string DataFolder()
+    {
+        var set = Environment.GetEnvironmentVariable("EZRAG_DATA");
+        if (!string.IsNullOrWhiteSpace(set)) return set;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return string.IsNullOrEmpty(home) ? "data" : Path.Combine(home, "EzRag");
+    }
+
     /// <summary>Builds the web application. Tests pass their own core and URLs.</summary>
     public static WebApplication Build(string[] args, EzRagCore? core = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
-        core ??= new EzRagCore(Environment.GetEnvironmentVariable("EZRAG_DATA") ?? "data");
+        core ??= new EzRagCore(DataFolder());
 
         if (string.IsNullOrEmpty(builder.Configuration["urls"]) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
         {
-            var host = Environment.GetEnvironmentVariable("EZRAG_HOST") ?? "0.0.0.0";
+            // Local by default; the Docker image sets EZRAG_HOST=0.0.0.0 and publishes the port to this computer only.
+            var host = Environment.GetEnvironmentVariable("EZRAG_HOST") ?? "127.0.0.1";
             var port = Environment.GetEnvironmentVariable("EZRAG_PORT") ?? "8765";
             builder.WebHost.UseUrls($"http://{host}:{port}");
         }
@@ -72,6 +85,7 @@ public static class ServerApp
 
         MapApi(app, core);
         app.MapMcp("/mcp");
+        app.Logger.LogInformation("Data folder: {Path} (set EZRAG_DATA to change it)", core.DataDir);
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("EZRAG_TOKEN")))
             app.Logger.LogInformation("Access key: {Key} (set EZRAG_TOKEN to choose your own; Connect tab > Issue a new key replaces it)", core.Settings.Current.AccessKey);
         if (core.Settings.Current.AutoIndex) core.Worker.Enqueue(core.PendingIds());

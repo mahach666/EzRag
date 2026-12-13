@@ -1,0 +1,170 @@
+name: Release
+
+# Push a tag vX.Y.Z: the workflow checks the version, builds, tests, packs the EzRag .NET tool, starts the installed tool once,
+# and creates a GitHub Release with the package and checksums. The release notes are the section of the version in CHANGELOG.md;
+# without it the workflow fails. The package reaches nuget.org in a second job right after the release (environment "nuget",
+# see RELEASING.md for the one-time setup).
+# Run the workflow by hand (Actions / Release / Run workflow) with the tag of an existing release to push that release's package
+# to nuget.org again, for example when the Trusted Publishing policy was created after the release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of an existing release whose package is pushed to nuget.org (for example v0.1.0)'
+        required: true
+
+permissions:
+  contents: write
+  id-token: write # Trusted Publishing: nuget.org exchanges this OIDC token for a short-lived API key, no secret is stored
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The tag must equal <Version> in Directory.Build.props, otherwise the release would carry the files of another version.
+      - name: Check version
+        id: version
+        run: |
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Invalid version in Directory.Build.props: $version"; exit 1; }
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "The tag $GITHUB_REF_NAME does not match Version $version in Directory.Build.props"; exit 1; }
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Programs the readers call (Tesseract with Russian, LibreOffice)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng \
+            libreoffice-writer libreoffice-calc libreoffice-impress fonts-dejavu-core fonts-liberation
+
+      - name: Build
+        run: dotnet build EzRag.slnx -c Release -nologo -warnaserror
+
+      - name: Test
+        run: dotnet test EzRag.slnx -c Release --no-build -nologo
+
+      - name: Package
+        run: |
+          mkdir artifacts
+          dotnet pack src/EzRag.Server -c Release --no-build -nologo -warnaserror -o artifacts
+          ls -la artifacts
+          # nuget.org refuses packages over 250 MB
+          size="$(stat -c %s artifacts/EzRag.${{ steps.version.outputs.value }}.nupkg)"
+          [ "$size" -lt 200000000 ] || { echo "The package is $size bytes, too close to the 250 MB limit of nuget.org"; exit 1; }
+
+      # Install the package like a user does and start it: the files of the web page and the native libraries must be inside.
+      - name: Smoke test of the installed tool
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/tool" --add-source artifacts EzRag --version "$VERSION"
+          export EZRAG_DATA="$RUNNER_TEMP/data" EZRAG_TOKEN=ci-key EZRAG_PORT=8766
+          "$RUNNER_TEMP/tool/ezrag" > "$RUNNER_TEMP/tool.log" 2>&1 &
+          server=$!
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8766/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8766/healthz | grep -q "\"version\":\"$VERSION\""
+          curl -fsS http://127.0.0.1:8766/ > /dev/null
+          curl -fsS http://127.0.0.1:8766/static/app.js > /dev/null
+          curl -fsS http://127.0.0.1:8766/static/lang/de.json > /dev/null
+          pip install httpx
+          python3 scripts/corpus_eval.py http://127.0.0.1:8766 ci-key --skip docling,vision,semantic
+          kill "$server" || true
+
+      - name: Server log
+        if: always()
+        run: tail -n 100 "$RUNNER_TEMP/tool.log" || true
+
+      - name: Checksums
+        working-directory: artifacts
+        run: sha256sum *.nupkg > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          awk -v header="## [$VERSION]" 'index($0, header) == 1 { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md || { echo "CHANGELOG.md has no section [$VERSION] or it is empty"; exit 1; }
+          {
+            echo
+            echo "### Install"
+            echo
+            echo "\`dotnet tool install -g EzRag --version $VERSION\`, then run \`ezrag\` (needs the .NET 10 runtime). The package is on nuget.org and attached here with \`SHA256SUMS.txt\`. Docker: see the [README](https://github.com/$GITHUB_REPOSITORY#quick-start)."
+          } >> release-notes.md
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber artifacts/*
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "EzRag $GITHUB_REF_NAME" --notes-file release-notes.md artifacts/*
+          fi
+
+  # The "nuget" environment has no required reviewers unless you add them (Settings / Environments); the job then waits for the approval.
+  nuget:
+    needs: release
+    # The release job is skipped on a manual run; the job then publishes the package of the tag that was typed in.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: nuget
+    steps:
+      - name: Download the release package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "The tag must look like vX.Y.Z: $TAG"; exit 1; }
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.nupkg' --pattern SHA256SUMS.txt --dir artifacts
+          cd artifacts
+          sha256sum --check SHA256SUMS.txt
+          ls -la
+
+      - name: NuGet login
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: mahach
+
+      # --skip-duplicate lets a repeated run finish after a partial failure; the next step checks that the package really is on nuget.org
+      # (nuget.org answers 409 also for an ID reserved by someone else, and --skip-duplicate would hide that).
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          for package in artifacts/*.nupkg; do
+            dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          done
+
+      - name: Check that the package is on nuget.org
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          for package in artifacts/*.nupkg; do
+            id="$(basename "$package" ".$version.nupkg" | tr '[:upper:]' '[:lower:]')"
+            # A new package is validated before it is listed (scan, indexing): the first one can take more than five minutes.
+            # The push above already succeeded, so a late package is a warning, not a failed release.
+            for attempt in $(seq 1 45); do
+              if curl -fsS "https://api.nuget.org/v3-flatcontainer/$id/index.json" | grep -q "\"$version\""; then echo "$id $version is on nuget.org"; continue 2; fi
+              sleep 20
+            done
+            echo "::warning::$id $version is not listed on nuget.org yet; it is still being validated. Check https://www.nuget.org/packages/$id/$version"
+          done

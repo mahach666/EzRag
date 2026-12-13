@@ -3,13 +3,36 @@
     <AssemblyName>EzRag</AssemblyName>
     <RootNamespace>EzRag.Server</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Description>Simple self-hosted RAG server: web page, REST API and MCP endpoint.</Description>
+    <Title>EzRag</Title>
+    <Description>Simple self-hosted RAG server for your own documents: web page, REST API and MCP endpoint. Install with "dotnet tool install -g EzRag" and run "ezrag".</Description>
+    <!-- Packed as a .NET tool: install it with "dotnet tool install -g EzRag", start it with "ezrag". -->
+    <PackageId>EzRag</PackageId>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>ezrag</ToolCommandName>
+    <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <ProjectReference Include="..\EzRag.Core\EzRag.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The native libraries of SkiaSharp, PDFium and SQLite come for about 35 platforms, and the SkiaSharp
+       debug symbols are 100 MB per platform. A tool package keeps only desktop and server platforms,
+       without debug symbols: the package stays far below the 250 MB limit of nuget.org. -->
+  <PropertyGroup>
+    <ToolRuntimesToKeep>win-x64|win-arm64|linux-x64|linux-arm64|linux-musl-x64|linux-musl-arm64|osx-x64|osx-arm64|osx</ToolRuntimesToKeep>
+  </PropertyGroup>
+  <Target Name="PruneToolRuntimes" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PackAsTool)' == 'true'">
+    <ItemGroup>
+      <_ToolFileToDrop Include="@(ResolvedFileToPublish)"
+                       Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^runtimes[\\/]')) And ($([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').EndsWith('.pdb')) Or !$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^runtimes[\\/]($(ToolRuntimesToKeep))[\\/]')))" />
+      <ResolvedFileToPublish Remove="@(_ToolFileToDrop)" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and the
+project uses [Semantic Versioning](https://semver.org/). The text of a version section becomes the release notes of the
+tag, so write it for people who read only that.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-13
+
+First public version of EzRag, a small self-hosted RAG server for your own documents.
+
+### Added
+
+- Web page, REST API and an MCP endpoint (`/mcp`, tools `search`, `read_file`, `list_files`, `get_image`) behind one
+  access key.
+- Many formats: PDF (also scans), Word, Excel, PowerPoint, old Office files, HTML, EPUB, Markdown, CSV, source code,
+  DXF/DWG drawings and images, with the original pictures kept for the agent.
+- Hybrid search: SQLite FTS5 keywords with Russian and English stemming, merged with embeddings by reciprocal rank
+  fusion; it also works with no embedding model.
+- Optional vision model (any OpenAI-compatible endpoint) that describes figures, drawings and bad scans.
+- Web page in ten languages: English, Russian, Spanish, Portuguese, French, German, Italian, Simplified Chinese,
+  Japanese and Korean.
+- Docker images (the server, and the Docling document reader) with a compose file, and the `EzRag` .NET tool:
+  `dotnet tool install -g EzRag`, then `ezrag`.

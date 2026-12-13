@@ -30,6 +30,18 @@ jobs:
       - run: dotnet build -c Release
       - name: Unit and integration tests
         run: dotnet test -c Release --no-build
+      - name: The .NET tool package installs and starts
+        run: |
+          dotnet pack src/EzRag.Server -c Release --no-build -nologo -o "$RUNNER_TEMP/pkg"
+          size="$(stat -c %s "$RUNNER_TEMP"/pkg/EzRag.*.nupkg)"
+          echo "package: $size bytes"
+          [ "$size" -lt 200000000 ] || { echo "The package is too close to the 250 MB limit of nuget.org"; exit 1; }
+          dotnet tool install --tool-path "$RUNNER_TEMP/tool" --add-source "$RUNNER_TEMP/pkg" EzRag
+          EZRAG_DATA="$RUNNER_TEMP/tool-data" EZRAG_TOKEN=ci-key EZRAG_PORT=8766 "$RUNNER_TEMP/tool/ezrag" > "$RUNNER_TEMP/tool.log" 2>&1 &
+          server=$!
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8766/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8766/static/lang/de.json > /dev/null
+          kill "$server" || { cat "$RUNNER_TEMP/tool.log"; exit 1; }
       - name: Server on the test corpus (no Docling, so PDFs and scans go through Tesseract)
         run: |
           pip install httpx
