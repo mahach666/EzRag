@@ -115,6 +115,8 @@ public sealed class DxfExtractor : IExtractor
     {
         switch (entity)
         {
+            case AttributeDefinition ad when !ad.Flags.HasFlag(AttributeFlags.Constant):
+                break; // a field template (VIEWNUMBER, ####): the texts are the attributes of the inserts
             case TextEntity t when !string.IsNullOrWhiteSpace(t.Value):
                 items.Add((t.InsertPoint.X, t.InsertPoint.Y, CadText.Clean(t.Value)));
                 break;

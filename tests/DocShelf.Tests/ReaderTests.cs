@@ -346,6 +346,60 @@ public class DrawingTests
     }
 
     [Fact]
+    public void A_view_window_on_a_switched_off_layer_still_shows_the_model_only_its_frame_is_hidden()
+    {
+        var cad = new CadDocument();
+        cad.Entities.Add(new ACadSharp.Entities.Circle { Center = new CSMath.XYZ(0, 0, 0), Radius = 30 });
+        var paperLayer = new ACadSharp.Tables.Layer("PAPER") { IsOn = false };
+        var sheet = new List<Entity>
+        {
+            new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 0, 0), EndPoint = new CSMath.XYZ(420, 297, 0) },
+            new Viewport
+            {
+                Layer = paperLayer, Center = new CSMath.XYZ(210, 148, 0), Width = 300, Height = 200,
+                ViewCenter = new CSMath.XY(0, 0), ViewHeight = 100, ViewDirection = new CSMath.XYZ(0, 0, 1),
+            },
+        };
+        using var bmp = SKBitmap.Decode(DrawingRenderer.RenderPng(sheet, 1260, cad.ModelSpace.Entities, trimStrays: false));
+        // the circle has radius 60 sheet units: a ring of ink around the middle that the diagonal alone does not make
+        var cx = bmp.Width / 2; var cy = bmp.Height / 2;
+        var ring = 0;
+        for (var a = 0; a < 360; a += 5)
+        {
+            var x = cx + (int)(bmp.Width * 60.0 / 453.6 * Math.Cos(a * Math.PI / 180));
+            var y = cy - (int)(bmp.Width * 60.0 / 453.6 * Math.Sin(a * Math.PI / 180));
+            for (var dx = -2; dx <= 2 && true; dx++) { if (bmp.GetPixel(Math.Clamp(x + dx, 0, bmp.Width - 1), Math.Clamp(y, 0, bmp.Height - 1)).Red < 160) { ring++; break; } }
+        }
+        Assert.True(ring > 60, $"{ring} of 72 points of the circle found");
+    }
+
+    [Fact]
+    public void Attribute_templates_inside_blocks_are_not_texts_but_constant_attributes_are()
+    {
+        var cad = new CadDocument();
+        var block = new ACadSharp.Tables.BlockRecord("VIEWTITLE");
+        block.Entities.Add(new AttributeDefinition { Tag = "VIEWNUMBER", Value = "####", InsertPoint = new CSMath.XYZ(0, 0, 0), Height = 3 });
+        block.Entities.Add(new AttributeDefinition { Tag = "STANDARD", Value = "ГОСТ 21.101", InsertPoint = new CSMath.XYZ(0, -5, 0), Height = 3, Flags = AttributeFlags.Constant });
+        cad.BlockRecords.Add(block);
+        var insert = new Insert(block) { InsertPoint = new CSMath.XYZ(10, 10, 0) };
+        insert.Attributes.Clear(); // the constructor copies the templates; files carry the real values (none in this sketch)
+        cad.Entities.Add(insert);
+        var text = string.Join("\n", DxfExtractor.ReadTexts(cad));
+        Assert.DoesNotContain("VIEWNUMBER", text);
+        Assert.DoesNotContain("####", text);
+        Assert.Contains("ГОСТ 21.101", text);
+    }
+
+    [Fact]
+    public void Long_mtext_lines_wrap_at_the_width_of_their_box()
+    {
+        float Measure(string x) => x.Length * 10;
+        Assert.Equal(["Сталь С345", "сварка", "электродами"], DrawingRenderer.Wrap("Сталь С345 сварка электродами", Measure, 110));
+        Assert.Equal(["короткая строка"], DrawingRenderer.Wrap("короткая строка", Measure, 500));
+        Assert.Equal(["неделимоеслово"], DrawingRenderer.Wrap("неделимоеслово", Measure, 50));
+    }
+
+    [Fact]
     public void The_frame_of_a_sheet_is_never_cut_as_a_stray()
     {
         var cad = new CadDocument();
@@ -356,7 +410,8 @@ public class DrawingTests
         cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(420, 0, 0), EndPoint = new CSMath.XYZ(420, 297, 0) });
         cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(420, 297, 0), EndPoint = new CSMath.XYZ(0, 297, 0) });
         cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 297, 0), EndPoint = new CSMath.XYZ(0, 0, 0) });
-        using var bmp = SKBitmap.Decode(DrawingRenderer.RenderPng(cad, 1260));
+        // a sheet is drawn whole (the model path may cut far-away strays, which a thin frame could look like)
+        using var bmp = SKBitmap.Decode(DrawingRenderer.RenderPng(cad.Entities, 1260, null, trimStrays: false));
         Assert.InRange((double)bmp.Width / bmp.Height, 1.35, 1.5);
     }
 

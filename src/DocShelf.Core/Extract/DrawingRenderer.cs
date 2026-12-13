@@ -129,16 +129,19 @@ public static class DrawingRenderer
                 else font.ScaleX = (float)Math.Clamp(font.ScaleX * ratio, 0.1, 6);
             }
         }
+        var drawn = t.Lines;
+        if (t.WrapWidth > 0)
+            drawn = [.. t.Lines.SelectMany(l => Wrap(l, x => font.MeasureText(x), (float)(t.WrapWidth * scale)))];
         var lineStep = size * 1.25f;
         canvas.Save();
         canvas.Translate(origin);
         canvas.RotateRadians((float)-t.Rotation);
-        var total = lineStep * (t.Lines.Length - 1);
+        var total = lineStep * (drawn.Length - 1);
         // vertical anchor: top lines start below the anchor, bottom lines end on it
         var top = t.VAnchor switch { 0 => 0f, 1 => -total / 2f, _ => -total };
-        for (var i = 0; i < t.Lines.Length; i++)
+        for (var i = 0; i < drawn.Length; i++)
         {
-            var text = t.Lines[i];
+            var text = drawn[i];
             if (text.Length == 0) continue;
             var w = font.MeasureText(text);
             var x = t.HAnchor switch { 0 => 0f, 1 => -w / 2f, _ => -w };
@@ -146,6 +149,22 @@ public static class DrawingRenderer
             canvas.DrawText(text, x, y, SKTextAlign.Left, font, paint);
         }
         canvas.Restore();
+    }
+
+    /// <summary>Greedy word wrap of one line to a width (a word longer than the width stays whole).</summary>
+    public static List<string> Wrap(string line, Func<string, float> measure, float maxWidth)
+    {
+        var result = new List<string>();
+        if (maxWidth <= 0 || measure(line) <= maxWidth) { result.Add(line); return result; }
+        var current = "";
+        foreach (var word in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = current.Length == 0 ? word : current + " " + word;
+            if (current.Length > 0 && measure(candidate) > maxWidth) { result.Add(current); current = word; }
+            else current = candidate;
+        }
+        if (current.Length > 0) result.Add(current);
+        return result.Count == 0 ? [line] : result;
     }
 
     // -- scene -----------------------------------------------------------------------------------------
@@ -176,6 +195,7 @@ public static class DrawingRenderer
         public SKColor Color;
         public double FitWidth;        // "Fit" / "Aligned" text: the distance between its two points, in drawing units
         public bool KeepRatio;         // Aligned: height follows the width
+        public double WrapWidth;       // MTEXT reference width in drawing units: longer lines wrap
         public int ClipId = -1;
     }
 
@@ -223,9 +243,12 @@ public static class DrawingRenderer
                 // a generous box around the text: width from the longest line, height from the line count
                 var chars = t.Lines.Length == 0 ? 0 : t.Lines.Max(s => s.Length);
                 var w = t.FitWidth > 0 ? t.FitWidth : chars * t.Height * 0.85 * t.WidthFactor;
+                var wrapLines = 1;
+                if (t.WrapWidth > 0 && w > t.WrapWidth) { wrapLines = (int)Math.Ceiling(w / t.WrapWidth); w = t.WrapWidth; }
                 var left = t.HAnchor switch { 0 => 0.0, 1 => -w / 2, _ => -w };
-                var up = t.Height * 1.3 * (t.VAnchor == 2 ? t.Lines.Length : 1);
-                var down = t.Height * 1.3 * (t.VAnchor == 0 ? t.Lines.Length : 1);
+                var rows = t.Lines.Length * wrapLines;
+                var up = t.Height * 1.3 * (t.VAnchor == 2 ? rows : 1);
+                var down = t.Height * 1.3 * (t.VAnchor == 0 ? rows : 1);
                 var cos = Math.Cos(t.Rotation); var sin = Math.Sin(t.Rotation);
                 foreach (var (dx, dy) in new[] { (left, -down), (left + w, -down), (left, up), (left + w, up) })
                     Add(t.X + dx * cos - dy * sin, t.Y + dx * sin + dy * cos);
@@ -233,15 +256,15 @@ public static class DrawingRenderer
             if (xs.Count == 0) return (0, 0, 1, 1);
             var full = (xs.Min(), ys.Min(), xs.Max(), ys.Max());
             if (!TrimStrays || xs.Count < 400) return full;
-            // a few stray objects far away from the drawing must not shrink everything to a dot: cut the outermost
-            // 0.2 % only when that really changes the picture (the frame of a sheet has few points but is no stray)
+            // a few stray objects far away from the drawing must not shrink everything to a dot: cut the outermost 0.2 %
+            // unless that changes almost nothing. Sheets (frame, title block) come with TrimStrays off.
             var sx = xs.ToList(); var sy = ys.ToList();
             sx.Sort(); sy.Sort();
             double Q(List<double> v, double q) => v[(int)Math.Clamp(q * (v.Count - 1), 0, v.Count - 1)];
             var trimmed = (Q(sx, 0.002), Q(sy, 0.002), Q(sx, 0.998), Q(sy, 0.998));
             var fullW = full.Item3 - full.Item1; var fullH = full.Item4 - full.Item2;
             var trimW = trimmed.Item3 - trimmed.Item1; var trimH = trimmed.Item4 - trimmed.Item2;
-            return fullW <= 8 * trimW && fullH <= 8 * trimH ? full : trimmed;
+            return fullW <= 1.5 * trimW && fullH <= 1.5 * trimH ? full : trimmed;
         }
 
         private SKColor ColorOf(Entity e, SKColor parent, bool hasParent)
@@ -298,7 +321,7 @@ public static class DrawingRenderer
             foreach (var e in entities)
             {
                 if (PointCount > MaxPoints) return;
-                if (!Visible(e)) continue;
+                if (e is not Viewport && !Visible(e)) continue;
                 var color = ColorOf(e, parentColor, hasParentColor);
                 switch (e)
                 {
@@ -346,6 +369,8 @@ public static class DrawingRenderer
                     case Face3D f3:
                         AddLine(new[] { f3.FirstCorner, f3.SecondCorner, f3.ThirdCorner, f3.FourthCorner }.Select(p => Tx(m, p.X, p.Y, 1)).ToArray(), true, e, color);
                         break;
+                    case AttributeDefinition ad when !ad.Flags.HasFlag(AttributeFlags.Constant):
+                        break; // the template of a field: the values are the attributes of each insert
                     case TextEntity t when !string.IsNullOrWhiteSpace(t.Value):
                         AddText(t, m, color);
                         break;
@@ -578,6 +603,7 @@ public static class DrawingRenderer
                 VAnchor = at is AttachmentPointType.MiddleLeft or AttachmentPointType.MiddleCenter or AttachmentPointType.MiddleRight ? 1
                     : at is AttachmentPointType.BottomLeft or AttachmentPointType.BottomCenter or AttachmentPointType.BottomRight ? 2 : 0,
                 Color = color,
+                WrapWidth = mt.RectangleWidth > 0 ? mt.RectangleWidth * m.ScaleY : 0,
                 ClipId = _clip,
             });
             PointCount += 2;
