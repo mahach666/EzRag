@@ -147,6 +147,7 @@ dialog img.page { max-width: 100%; border: 1px solid var(--line); background: #f
 
 pre.code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font: 13px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; margin: 6px 0; }
 .copyrow { display: flex; gap: 8px; align-items: stretch; }
+.copyrow button.btn { white-space: nowrap; }
 .copyrow input { font-family: ui-monospace, Consolas, monospace; }
 details.snip { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--surface); }
 details.snip summary { cursor: pointer; font-weight: 600; }

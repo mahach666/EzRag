@@ -1,0 +1,42 @@
+[
+  {
+    "code": "en",
+    "name": "English"
+  },
+  {
+    "code": "ru",
+    "name": "Русский"
+  },
+  {
+    "code": "es",
+    "name": "Español"
+  },
+  {
+    "code": "pt",
+    "name": "Português"
+  },
+  {
+    "code": "fr",
+    "name": "Français"
+  },
+  {
+    "code": "de",
+    "name": "Deutsch"
+  },
+  {
+    "code": "it",
+    "name": "Italiano"
+  },
+  {
+    "code": "zh-Hans",
+    "name": "简体中文"
+  },
+  {
+    "code": "ja",
+    "name": "日本語"
+  },
+  {
+    "code": "ko",
+    "name": "한국어"
+  }
+]

@@ -98,6 +98,9 @@ public class ServerTests(ServerFixture fx) : IClassFixture<ServerFixture>
         Assert.Contains("text/html", page.Content.Headers.ContentType!.ToString());
         Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync("/static/app.js")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync("/static/nothing.js")).StatusCode);
+        Assert.Contains("简体中文", await anon.GetStringAsync("/static/lang/languages.json"));
+        Assert.Contains("Einstellungen", await anon.GetStringAsync("/static/lang/de.json"));
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync("/static/lang/xx.json")).StatusCode);
 
         foreach (var path in new[] { "/api/status", "/api/files", "/api/settings", "/api/connect" })
         {

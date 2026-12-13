@@ -255,7 +255,7 @@ public static class PdfFallback
         if (blocks.Count == 0) throw new ExtractorException("The PDF has no pages.");
         warnings.Add(Warning.Of("simple_pdf", "Read with the simple text layer reader (no layout analysis or tables)."));
         if (ocrPages > 0)
-            warnings.Add(Warning.Of("tesseract_fallback", $"{ocrPages} page(s) without a text layer were read with plain Tesseract.", ("n", ocrPages.ToString())));
+            warnings.Add(Warning.Of("tesseract_pages", $"{ocrPages} page(s) without a text layer were read with plain Tesseract.", ("n", ocrPages.ToString())));
         return new ParsedDocument { Blocks = blocks, Parser = "pdf-text-layer", Pages = texts.Count, Warnings = warnings };
     }
 }

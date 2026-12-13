@@ -3,13 +3,14 @@
 A small self-hosted RAG server for your own documents. Drop files in a web page, press **Index**, and give the
 address to any LLM or agent that speaks MCP. Add or remove files whenever you like.
 
-
 - **Many formats, pictures included.** PDF (also scans), Word, Excel, PowerPoint, old `.doc/.xls/.ppt/.rtf/.odt`,
   HTML, EPUB, Markdown, CSV, source code, DXF/DWG drawings, and images (PNG, JPG, TIFF, ...). Tables stay tables.
   Pictures, drawings and badly scanned pages are described by a vision model you choose, and the original
   image is kept so that the agent can look at it.
-- **Works with Russian.** Text recognition (Tesseract, `rus+eng`), stemming for Russian and English, and standard
-  numbers such as `ГОСТ Р 21.101-2020` are searchable as one token or by parts.
+- **Ten interface languages.** English, Russian, Spanish, Portuguese, French, German, Italian, Simplified Chinese,
+  Japanese and Korean (the same set as NetIntelligentChat); see [Languages](#languages).
+- **Russian and English documents out of the box.** Keyword search stems both languages, text recognition is
+  Tesseract with `rus+eng`, and standard numbers such as `GOST R 21.101-2020` are searchable as one token or by parts.
 - **Hybrid search.** Keywords (SQLite FTS5) and meaning (embeddings) merged by reciprocal rank fusion. It also
   works with no embedding model configured: you get keyword search and a note on the Files page.
 - **One address for models.** MCP over HTTP at `/mcp` with the tools `search`, `read_file`, `list_files` and
@@ -23,7 +24,7 @@ You need Docker with Compose and about 4 GB of free memory for the document read
 
 ```bash
 git clone https://github.com/mahach666/EzRag
-cd ezrag
+cd EzRag
 docker compose up -d --build
 ```
 
@@ -70,6 +71,31 @@ image hash. Without a vision model, images are still stored and recognised text 
 no descriptions. A CPU-only computer is too slow for a local vision model, so in practice this is a hosted model:
 **the pictures leave your machine**, so choose the endpoint accordingly.
 
+## Languages
+
+The web page speaks English, Russian, Spanish, Portuguese, French, German, Italian, Simplified Chinese (`zh-Hans`),
+Japanese and Korean. It starts in the language chosen in the selector at the top right, otherwise in the first
+language of the browser that EzRag has, otherwise in English (Traditional Chinese browsers get English).
+
+- The page is written in English and the English text is the key, as in NetIntelligentChat. Every other language
+  is one file `src/EzRag.Server/wwwroot/lang/<code>.json` of `"English text": "translation"`; a text that is
+  missing shows in English. `lang/languages.json` lists the languages with their own names.
+- To add a language, copy a file, translate the values, keep the `{placeholders}` and add the language to
+  `languages.json`, to `VisionPrompts.LanguageNames` and to the list in `LocalizationTests`. The tests check that
+  every table is complete, has no extra texts, keeps placeholders and technical names, and is written in its own
+  script.
+- The tables were written by a model, not by native speakers; corrections are welcome.
+- Text produced by the server itself (the labels `Drawing layers:` and `Image:` in the index, the messages of the
+  REST API, the MCP tools) is English. Notes about a file and its progress are sent as codes and shown in the
+  language of the page.
+- **Language of descriptions** (Settings, vision model): by default a picture is described in the language of the
+  text in it (English when it has none); you can fix any of the ten languages instead.
+- Documents may be in any language. Keyword search stems Russian words and plain Latin words (English rules); other
+  words (accented letters, Greek, ...) are matched as written, and Chinese or Japanese text is not split into words,
+  so there the search by meaning has to do the work (it is as good as your embedding model is in that language).
+  The images ship Tesseract data for English and Russian only: for other languages add `tesseract-ocr-<lang>`
+  packages to the Dockerfiles and list the codes in `EZRAG_OCR_LANGS`.
+
 ## Connect a model
 
 The server address is `http://<host>:8765/mcp`, the key is on the **Connect** tab (shown once on first open).
@@ -113,7 +139,7 @@ Tools (read-only; nothing in MCP can change or delete your files):
 | `EZRAG_BIND`, `EZRAG_PORT` | published address and port (compose) |
 | `EZRAG_EMBED_URL`, `_MODEL`, `_KEY`, `_QUERY_PREFIX`, `_DOCUMENT_PREFIX` | embedding endpoint |
 | `EZRAG_VISION_URL`, `_MODEL`, `_KEY` | vision endpoint |
-| `EZRAG_OCR_ENGINE`, `EZRAG_OCR_LANGS` | `auto`, `tesseract`, `rapidocr`, `easyocr`, `off`; languages (default `rus,eng`) |
+| `EZRAG_OCR_ENGINE`, `EZRAG_OCR_LANGS` | `auto`, `tesseract`, `rapidocr`, `easyocr`, `off`; Tesseract languages (default `rus,eng`, the ones in the images) |
 | `EZRAG_DOCLING_URL` | address of docling-serve (compose sets `http://docling:5001`) |
 | `EZRAG_DATA` | data folder (`/data` in the image) |
 | `EZRAG_MAX_UPLOAD_MB` | upload size limit (600) |
@@ -151,8 +177,9 @@ Layout: `src/EzRag.Core` (readers, storage, search, indexing), `src/EzRag.Server
 Tests use a fake embedder and a fake vision model (`base_url` `fake:`) and a stand-in for docling-serve that
 answers with captured Docling output, so they need no network or keys.
 
-**Test corpus.** `tests/corpus` holds 30 generated Russian files of all supported formats (scans, a photographed
-page, drawings, old Office files, ...) with a `manifest.json` of what must be found. Check any running server
+**Test corpus.** `tests/corpus` holds 30 generated files of all supported formats (scans, a photographed
+page, drawings, old Office files, ...) with a `manifest.json` of what must be found. The documents are in Russian on
+purpose: it is the hardest case for stemming and recognition, and test data is not translated. Check any running server
 against it, using only REST and MCP:
 
 ```bash

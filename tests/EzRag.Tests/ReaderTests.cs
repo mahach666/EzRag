@@ -122,7 +122,7 @@ public class OcrTests
         var pages = doc.Blocks.Where(b => b.Type == BlockType.PageImage).ToList();
         Assert.Equal([1, 2], pages.Select(b => b.Page!.Value).ToArray());
         Assert.All(pages, p => Assert.True(File.Exists(Path.Combine(dir.Path, p.Image))));
-        Assert.Contains(doc.Warnings, w => w.Code == "tesseract_fallback");
+        Assert.Contains(doc.Warnings, w => w.Code == "tesseract_pages");
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class OcrTests
         using var dir = new TempDir();
         var doc = await PdfFallback.ExtractAsync(Paths.CorpusFile("pdf/standard_text.pdf"), dir.Path, new ExtractOptions { OcrEngine = "off" }, CancellationToken.None);
         Assert.Contains("297×420", string.Join("\n", doc.Blocks.Select(b => b.Text)));
-        Assert.DoesNotContain(doc.Warnings, w => w.Code == "tesseract_fallback");
+        Assert.DoesNotContain(doc.Warnings, w => w.Code == "tesseract_pages");
     }
 }
 
