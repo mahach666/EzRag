@@ -12,6 +12,15 @@ docker compose up -d --build
 
 Open <http://localhost:8765>. The first start builds two images (a few minutes): the server, and `docling`, the document reader with its layout and table models baked in so that nothing is downloaded later.
 
+## With the prebuilt images
+
+Each release also publishes both images to the GitHub Container registry, so you can skip the build: `ghcr.io/mahach666/ezrag` and `ghcr.io/mahach666/ezrag-docling`, tagged with the version (`0.1.0`) and `latest` (`linux/amd64`).
+
+```bash
+export EZRAG_IMAGE=ghcr.io/mahach666/ezrag:0.1.0 EZRAG_DOCLING_IMAGE=ghcr.io/mahach666/ezrag-docling:0.1.0
+docker compose pull && docker compose up -d --no-build
+```
+
 ## As a .NET tool
 
 If you do not want Docker, EzRag is also a [.NET global tool](https://www.nuget.org/packages/EzRag). You need the [.NET 10 runtime](https://dotnet.microsoft.com/download) (the ASP.NET Core one is included in the SDK).

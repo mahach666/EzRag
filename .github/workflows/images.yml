@@ -1,0 +1,139 @@
+name: Images
+
+# Publishes the two Docker images to the GitHub Container registry when a tag vX.Y.Z is pushed:
+#   ghcr.io/mahach666/ezrag          the server (Tesseract, LibreOffice)
+#   ghcr.io/mahach666/ezrag-docling  the document reader (docling-serve with its models baked in)
+# Both get the plain version (0.1.0, no "v") and "latest" (not for versions with a suffix such as 0.2.0-rc.1), linux/amd64 only.
+# Run the workflow by hand (Actions / Images / Run workflow) with the tag of an existing release to build the images of that
+# tag, for example for a release that was cut before this workflow existed.
+# A new package is private until its visibility is changed once in the package settings (Packages / ezrag / Package settings /
+# Change visibility); GitHub offers no API for that. See RELEASING.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag whose images are built and pushed (for example v0.1.0)'
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SERVER_IMAGE: ghcr.io/mahach666/ezrag
+      DOCLING_IMAGE: ghcr.io/mahach666/ezrag-docling
+    steps:
+      - name: Tag and version
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "The tag must look like vX.Y.Z: $TAG"; exit 1; }
+          version="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo "latest=false" >> "$GITHUB_OUTPUT"; else echo "latest=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+
+      # The images must carry the files of the version in their name.
+      - name: Check version
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          props="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)"
+          [ "$props" = "$VERSION" ] || { echo "The tag says $VERSION, Directory.Build.props says $props"; exit 1; }
+
+      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
+        id: tags
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          LATEST: ${{ steps.tag.outputs.latest }}
+        run: |
+          {
+            echo "server<<EOF"
+            echo "$SERVER_IMAGE:$VERSION"
+            [ "$LATEST" = true ] && echo "$SERVER_IMAGE:latest"
+            echo "EOF"
+            echo "docling<<EOF"
+            echo "$DOCLING_IMAGE:$VERSION"
+            [ "$LATEST" = true ] && echo "$DOCLING_IMAGE:latest"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push the server image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: ${{ steps.tags.outputs.server }}
+          labels: |
+            org.opencontainers.image.title=EzRag
+            org.opencontainers.image.description=Simple self-hosted RAG server for your own documents: web page, REST API and MCP endpoint
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.url=https://mahach666.github.io/EzRag/
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ steps.tag.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build and push the document reader image
+        uses: docker/build-push-action@v7
+        with:
+          context: docker/docling
+          push: true
+          provenance: false
+          tags: ${{ steps.tags.outputs.docling }}
+          labels: |
+            org.opencontainers.image.title=EzRag document reader
+            org.opencontainers.image.description=docling-serve with its layout and table models baked in, CPU only, for EzRag
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.url=https://mahach666.github.io/EzRag/
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ steps.tag.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      # Start the pushed images the way a user does and wait until both answer.
+      - name: Smoke test of the pushed images
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          docker run -d --name docling -p 5001:5001 "$DOCLING_IMAGE:$VERSION"
+          docker run -d --name ezrag -p 8765:8765 -e EZRAG_TOKEN=ci-key -e EZRAG_DOCLING_URL=http://host.docker.internal:5001 \
+            --add-host host.docker.internal:host-gateway "$SERVER_IMAGE:$VERSION"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8765/healthz && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8765/healthz | grep -q "\"version\":\"$VERSION\""
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:5001/health && break; sleep 5; done
+          curl -fsS http://127.0.0.1:5001/health
+          for i in $(seq 1 30); do
+            [ "$(curl -fsS -H 'Authorization: Bearer ci-key' http://127.0.0.1:8765/api/status | python3 -c 'import sys,json; print(json.load(sys.stdin)["capabilities"]["docling"])')" = "True" ] && break
+            sleep 2
+          done
+          curl -fsS -H 'Authorization: Bearer ci-key' http://127.0.0.1:8765/api/status
+
+      - name: Container logs
+        if: always()
+        run: |
+          docker logs ezrag --tail 50 || true
+          docker logs docling --tail 50 || true

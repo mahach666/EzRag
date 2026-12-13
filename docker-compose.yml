@@ -1,6 +1,7 @@
 # Start:   docker compose up -d --build        then open http://localhost:8765
 # With a local embedding model (Ollama, nothing leaves the machine):
 #          docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
+# Prebuilt images instead of building (from 0.1.0): see "Prebuilt images" in the README.
 # Two containers: "ezrag" (this server) and "docling" (reads PDFs, Office files, HTML and scans).
 # EzRag also starts and works without "docling" (text, code, drawings, PDFs with a text layer and
 # pictures are read directly); the formats that need it say so in the file list.
@@ -10,7 +11,7 @@ services:
   ezrag:
     build:
       context: .
-    image: ezrag:local
+    image: ${EZRAG_IMAGE:-ezrag:local}
     restart: unless-stopped
     ports:
       # Only this computer by default. Use EZRAG_BIND=0.0.0.0 (and set EZRAG_TOKEN) to share it on the network.
@@ -39,7 +40,7 @@ services:
       context: docker/docling
       args:
         PRELOAD_MODELS: ${EZRAG_PRELOAD_MODELS:-1}
-    image: ezrag-docling:local
+    image: ${EZRAG_DOCLING_IMAGE:-ezrag-docling:local}
     restart: unless-stopped
     # Not published: only EzRag talks to it, inside the compose network.
     expose:
