@@ -216,3 +216,5 @@ machines that cannot run the real one. CI runs the tests and the corpus check, a
 ## License
 
 MIT
+
+Licences of the libraries and programs EzRag uses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Security reports: [SECURITY.md](SECURITY.md).
