@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="EzRag">
+  <rect width="256" height="256" rx="56" fill="#1f4fd8"/>
+  <!-- three pages of a document -->
+  <rect x="58" y="52" width="104" height="132" rx="12" fill="#ffffff" opacity="0.35"/>
+  <rect x="48" y="62" width="104" height="132" rx="12" fill="#ffffff" opacity="0.65"/>
+  <rect x="38" y="72" width="104" height="132" rx="12" fill="#ffffff"/>
+  <rect x="56" y="98" width="68" height="10" rx="5" fill="#1f4fd8"/>
+  <rect x="56" y="122" width="52" height="10" rx="5" fill="#1f4fd8" opacity="0.6"/>
+  <rect x="56" y="146" width="60" height="10" rx="5" fill="#1f4fd8" opacity="0.6"/>
+  <!-- magnifier -->
+  <circle cx="170" cy="158" r="42" fill="none" stroke="#ffd45c" stroke-width="16"/>
+  <line x1="200" y1="190" x2="226" y2="216" stroke="#ffd45c" stroke-width="18" stroke-linecap="round"/>
+</svg>

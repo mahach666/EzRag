@@ -11,3 +11,6 @@ build/
 
 bin/
 obj/
+
+# documentation site build
+_site/

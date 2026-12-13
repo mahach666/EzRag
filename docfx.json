@@ -1,0 +1,34 @@
+{
+  "build": {
+    "content": [
+      {
+        "src": "docs",
+        "files": [
+          "*.md",
+          "toc.yml"
+        ]
+      }
+    ],
+    "resource": [
+      {
+        "src": "docs",
+        "files": [
+          "images/**"
+        ]
+      }
+    ],
+    "output": "_site",
+    "globalMetadata": {
+      "_appTitle": "EzRag",
+      "_appFooter": "EzRag is licensed under the MIT License.",
+      "_enableSearch": true,
+      "_appLogoPath": "images/icon.svg",
+      "_appFaviconPath": "images/icon.svg"
+    },
+    "template": [
+      "default",
+      "modern",
+      "docs/templates/site"
+    ]
+  }
+}
