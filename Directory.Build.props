@@ -9,4 +9,21 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Version>0.1.0</Version>
   </PropertyGroup>
+
+  <!-- NuGet packages (EzRag.Core, EzRag) -->
+  <PropertyGroup>
+    <Authors>mahach666</Authors>
+    <Copyright>Copyright (c) 2026 Mahach</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/mahach666/EzRag</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mahach666/EzRag</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>rag;mcp;model-context-protocol;search;documents;ocr;sqlite;embeddings</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
 </Project>

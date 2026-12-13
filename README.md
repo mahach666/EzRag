@@ -37,6 +37,26 @@ document reader with its layout and table models baked in so that nothing is dow
 3. **Try search:** try a query on that tab before connecting a model.
 4. **Connect:** copy the snippet for your client.
 
+### Install as a .NET tool
+
+If you do not want Docker, EzRag is also a [.NET global tool](https://www.nuget.org/packages/EzRag). You need the
+[.NET 10 runtime](https://dotnet.microsoft.com/download) (the ASP.NET Core one is included in the SDK).
+
+```bash
+dotnet tool install -g EzRag
+ezrag
+```
+
+Open <http://localhost:8765>. The command prints the access key and the data folder on start; the library lives in
+`%LOCALAPPDATA%\EzRag` on Windows and `~/.local/share/EzRag` on Linux and macOS unless `EZRAG_DATA` says otherwise.
+Update with `dotnet tool update -g EzRag`. The tool listens on `127.0.0.1` only; see [Settings and security](#settings-and-security)
+before sharing it.
+
+What the tool does not bring: the `docling` reader (PDFs still work through the text layer and Tesseract, but Word, Excel,
+PowerPoint, HTML and EPUB are reported as "not read" until you start docling-serve yourself and set `EZRAG_DOCLING_URL`),
+Tesseract with Russian and English data (needed for scans and photos) and LibreOffice (old `.doc/.xls/.ppt`). Install
+the ones you need and make them available on `PATH`. The Docker setup above has all of them.
+
 ### How files are read
 
 | Kind | Reader |
@@ -124,7 +144,8 @@ Tools (read-only; nothing in MCP can change or delete your files):
 ## Settings and security
 
 - The server is bound to `127.0.0.1` by default. To use it from other computers set `EZRAG_BIND=0.0.0.0`
-  and a strong `EZRAG_TOKEN` in a `.env` file next to `docker-compose.yml`, and put it behind HTTPS.
+  (the tool: `EZRAG_HOST=0.0.0.0`) and a strong `EZRAG_TOKEN` in a `.env` file next to `docker-compose.yml`
+  (the tool: in the environment), and put it behind HTTPS.
 - Everything needs the access key (browser, REST, MCP). Without `EZRAG_TOKEN` a key is generated, written to the
   server log (`docker compose logs ezrag`) and shown once to the first browser that opens the page on `localhost`
   or a local network address (not to another website's page, not under a public domain name); **Issue a new key**
@@ -136,12 +157,13 @@ Tools (read-only; nothing in MCP can change or delete your files):
 | Variable | Meaning |
 | --- | --- |
 | `EZRAG_TOKEN` | access key (otherwise generated) |
-| `EZRAG_BIND`, `EZRAG_PORT` | published address and port (compose) |
+| `EZRAG_HOST`, `EZRAG_PORT` | address and port the server listens on (default `127.0.0.1` and `8765`; the image sets `0.0.0.0` inside the container) |
+| `EZRAG_BIND` | address the compose file publishes the port on (default `127.0.0.1`) |
 | `EZRAG_EMBED_URL`, `_MODEL`, `_KEY`, `_QUERY_PREFIX`, `_DOCUMENT_PREFIX` | embedding endpoint |
 | `EZRAG_VISION_URL`, `_MODEL`, `_KEY` | vision endpoint |
 | `EZRAG_OCR_ENGINE`, `EZRAG_OCR_LANGS` | `auto`, `tesseract`, `rapidocr`, `easyocr`, `off`; Tesseract languages (default `rus,eng`, the ones in the images) |
 | `EZRAG_DOCLING_URL` | address of docling-serve (compose sets `http://docling:5001`) |
-| `EZRAG_DATA` | data folder (`/data` in the image) |
+| `EZRAG_DATA` | data folder (`/data` in the image; otherwise a folder of the current user, see above) |
 | `EZRAG_MAX_UPLOAD_MB` | upload size limit (600) |
 | `EZRAG_PUBLIC_URL` | address shown on the Connect tab when the server sits behind a proxy |
 | `EZRAG_PRELOAD_MODELS=0` | build argument: leave the Docling models out of the image (downloaded on first use) |
