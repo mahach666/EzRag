@@ -274,6 +274,106 @@ public class DrawingTests
         Assert.Contains(doc2.Blocks, b => b.Type == BlockType.Figure && b.Image == "drawing.png");
     }
 
+    private static (int MinX, int MaxX, int MinY, int MaxY) InkBox(SKBitmap bmp)
+    {
+        int minX = bmp.Width, maxX = -1, minY = bmp.Height, maxY = -1;
+        for (var y = 0; y < bmp.Height; y++)
+            for (var x = 0; x < bmp.Width; x++)
+                if (bmp.GetPixel(x, y).Red < 160) { minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minY = Math.Min(minY, y); maxY = Math.Max(maxY, y); }
+        return (minX, maxX, minY, maxY);
+    }
+
+    [Fact]
+    public void Texts_between_two_points_run_from_the_first_to_the_second()
+    {
+        // "Fit" text: the insertion point is the start, the alignment point the end; it must not be centred on the end point
+        var cad = new CadDocument();
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, -20, 0), EndPoint = new CSMath.XYZ(0, 20, 0) });
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(400, -20, 0), EndPoint = new CSMath.XYZ(400, 20, 0) });
+        cad.Entities.Add(new TextEntity
+        {
+            Value = "ТИТУЛ ШКОЛЫ", InsertPoint = new CSMath.XYZ(0, 0, 0), AlignmentPoint = new CSMath.XYZ(400, 0, 0),
+            HorizontalAlignment = TextHorizontalAlignment.Fit, Height = 10,
+        });
+        using var bmp = SKBitmap.Decode(DrawingRenderer.RenderPng(cad, 1200));
+        // the two marker lines sit at the edges; the text ink must fill the space between them
+        var inner = 0;
+        for (var y = 0; y < bmp.Height; y++)
+            for (var x = (int)(bmp.Width * 0.2); x < bmp.Width * 0.8; x++)
+                if (bmp.GetPixel(x, y).Red < 160) { inner++; break; }
+        Assert.True(inner > 5, "the stretched text must reach the middle of the span");
+        var box = InkBox(bmp);
+        Assert.True(box.MaxX - box.MinX > bmp.Width * 0.85, "ink spans the whole width between the markers");
+    }
+
+    [Fact]
+    public void A_sheet_shows_the_model_through_its_view_window_clipped_and_at_the_window_scale()
+    {
+        var cad = new CadDocument();
+        cad.Entities.Add(new ACadSharp.Entities.Circle { Center = new CSMath.XYZ(0, 0, 0), Radius = 30 });
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(-5000, 0, 0), EndPoint = new CSMath.XYZ(5000, 0, 0) }); // far outside the window
+        var sheet = new List<Entity>
+        {
+            new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 0, 0), EndPoint = new CSMath.XYZ(420, 0, 0) },
+            new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(420, 0, 0), EndPoint = new CSMath.XYZ(420, 297, 0) },
+            new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(420, 297, 0), EndPoint = new CSMath.XYZ(0, 297, 0) },
+            new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 297, 0), EndPoint = new CSMath.XYZ(0, 0, 0) },
+            new Viewport
+            {
+                Center = new CSMath.XYZ(210, 148, 0), Width = 300, Height = 200,
+                ViewCenter = new CSMath.XY(0, 0), ViewHeight = 100, ViewDirection = new CSMath.XYZ(0, 0, 1),
+            },
+        };
+        using var bmp = SKBitmap.Decode(DrawingRenderer.RenderPng(sheet, 1260, cad.ModelSpace.Entities, trimStrays: false));
+        // the picture is the sheet (420 x 297), not the 10000 units the stray line would have made it
+        Assert.InRange((double)bmp.Width / bmp.Height, 1.35, 1.5);
+        var box = InkBox(bmp);
+        Assert.True(box.MaxX - box.MinX > bmp.Width * 0.9, "the frame is whole");
+        // the model line (10000 units long) is cut at the window: 300 of the 420 sheet units
+        var frame = box.MaxX - box.MinX;
+        var bestRow = 0; var bestCount = 0;
+        for (var y = box.MinY + 5; y < box.MaxY - 5; y++)
+        {
+            var count = 0;
+            for (var x = box.MinX + 5; x < box.MaxX - 5; x++) if (bmp.GetPixel(x, y).Red < 160) count++;
+            if (count > bestCount) { bestCount = count; bestRow = y; }
+        }
+        int first = -1, last = -1;
+        for (var x = box.MinX + 5; x < box.MaxX - 5; x++)
+            if (bmp.GetPixel(x, bestRow).Red < 160) { if (first < 0) first = x; last = x; }
+        var shown = (double)(last - first) / frame;
+        Assert.InRange(shown, 0.66, 0.76);
+    }
+
+    [Fact]
+    public void The_frame_of_a_sheet_is_never_cut_as_a_stray()
+    {
+        var cad = new CadDocument();
+        // a dense cluster in the middle and a frame of four lines around it
+        for (var i = 0; i < 1500; i++)
+            cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(150 + i % 100, 100 + i / 15, 0), EndPoint = new CSMath.XYZ(151 + i % 100, 100 + i / 15, 0) });
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 0, 0), EndPoint = new CSMath.XYZ(420, 0, 0) });
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(420, 0, 0), EndPoint = new CSMath.XYZ(420, 297, 0) });
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(420, 297, 0), EndPoint = new CSMath.XYZ(0, 297, 0) });
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 297, 0), EndPoint = new CSMath.XYZ(0, 0, 0) });
+        using var bmp = SKBitmap.Decode(DrawingRenderer.RenderPng(cad, 1260));
+        Assert.InRange((double)bmp.Width / bmp.Height, 1.35, 1.5);
+    }
+
+    [Fact]
+    public void Formatting_codes_left_in_mtext_and_attributes_are_cleaned_in_the_extracted_texts()
+    {
+        var cad = new CadDocument();
+        cad.Entities.Add(new MText { Value = "{\\fArial|b0;\\S1/2;} дюйма\\P\\W1.00;Сталь С345\\pxqc;Лист", InsertPoint = new CSMath.XYZ(0, 0, 0), Height = 3 });
+        var text = string.Join("\n", DxfExtractor.ReadTexts(cad));
+        Assert.Contains("1/2 дюйма", text);
+        Assert.Contains("Сталь С345", text);
+        Assert.Contains("Лист", text);
+        Assert.DoesNotContain("\\", text);
+        Assert.DoesNotContain("W1.00", text);
+        Assert.DoesNotContain("xqc", text);
+    }
+
     [Fact]
     public async Task A_broken_drawing_is_reported()
     {
@@ -293,6 +393,8 @@ public class CadTextTests
     [InlineData("{\\fArial|b0|i0;Бетон}\\PКласс B25", "Бетон\nКласс B25")]
     [InlineData("Ось \\U+0414 и \\{скобки\\}", "Ось Д и {скобки}")]
     [InlineData("%%176C", "°C")]
+    [InlineData("\\pxqc;Title", "Title")]
+    [InlineData("\\pi is not a code", "\\pi is not a code")]
     [InlineData("plain text", "plain text")]
     public void Formatting_codes_are_removed_and_symbols_spelled_out(string raw, string expected) =>
         Assert.Equal(expected, CadText.Clean(raw));

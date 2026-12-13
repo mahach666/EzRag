@@ -26,8 +26,8 @@ public static partial class CadText
         s = s.Replace("\\\\", "\u0001").Replace("\\{", "\u0002").Replace("\\}", "\u0003");
         s = Unicode().Replace(s, m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
         s = Stacked().Replace(s, m => m.Groups[1].Value + "/" + m.Groups[2].Value);
-        // paragraph breaks (\P) and non-breaking spaces before the other codes are removed
-        s = s.Replace("\\P", "\n").Replace("\\p", "\n").Replace("\\~", " ");
+        // paragraph breaks (\P; \p...; is paragraph formatting and goes with the other codes) and non-breaking spaces
+        s = s.Replace("\\P", "\n").Replace("\\~", " ");
         s = Codes().Replace(s, "");
         s = s.Replace("{", "").Replace("}", "");
         s = s.Replace("\u0001", "\\").Replace("\u0002", "{").Replace("\u0003", "}");

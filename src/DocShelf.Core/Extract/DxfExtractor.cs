@@ -14,7 +14,7 @@ public sealed class DxfExtractor : IExtractor
     private const int MaxEntitiesForRender = 150_000;
     private const int MaxSheets = 3;
 
-    private static bool IsDrawn(Entity e) => e is not Viewport;
+    private static bool IsDrawn(Entity e) => e is not Viewport vp || !vp.RepresentsPaper;
 
     private static IEnumerable<ACadSharp.Tables.BlockRecord> PaperSpaces(CadDocument doc) =>
         doc.BlockRecords.Where(b => b.Name.StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase));
@@ -52,7 +52,8 @@ public sealed class DxfExtractor : IExtractor
         foreach (var layout in PaperSpaces(doc))
         {
             var entities = layout.Entities.Where(IsDrawn).ToList();
-            if (entities.Count == 0 || sheetNo >= MaxSheets) continue;
+            // a sheet that only holds a view of the model would repeat the model picture
+            if (entities.All(e => e is Viewport) || sheetNo >= MaxSheets) continue;
             sheetNo++;
             spaces.Add((layout.Layout?.Name is { Length: > 0 } n ? n : $"Sheet {sheetNo}", $"sheet-{sheetNo}.png", entities));
         }
@@ -66,7 +67,10 @@ public sealed class DxfExtractor : IExtractor
             }
             try
             {
-                var png = await Task.Run(() => DrawingRenderer.RenderPng(entities), ct);
+                var isSheet = file != "drawing.png";
+                var png = await Task.Run(() => isSheet
+                    ? DrawingRenderer.RenderPng(entities, 3200, doc.ModelSpace.Entities, trimStrays: false)
+                    : DrawingRenderer.RenderPng(entities), ct);
                 await File.WriteAllBytesAsync(Path.Combine(outDir, file), png, ct);
                 var figure = new Block { Type = BlockType.Figure, Image = file, Meta = { ["drawing"] = "true" } };
                 if (file != "drawing.png") figure.Meta["sheet"] = name;
@@ -115,7 +119,7 @@ public sealed class DxfExtractor : IExtractor
                 items.Add((t.InsertPoint.X, t.InsertPoint.Y, CadText.Clean(t.Value)));
                 break;
             case MText m:
-                var plain = CadText.Clean(string.Join('\n', m.GetPlainTextLines()));
+                var plain = CadText.Clean(m.Value);
                 if (!string.IsNullOrWhiteSpace(plain)) items.Add((m.InsertPoint.X, m.InsertPoint.Y, plain));
                 break;
             case AttributeBase a when !string.IsNullOrWhiteSpace(a.Value):

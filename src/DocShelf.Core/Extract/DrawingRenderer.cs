@@ -18,10 +18,14 @@ public static class DrawingRenderer
 
     public static byte[] RenderPng(CadDocument doc, int maxSide = 3200) => RenderPng(doc.ModelSpace.Entities, maxSide);
 
-    /// <summary>Draws one space (model space or a paper layout) given its entities.</summary>
-    public static byte[] RenderPng(IEnumerable<Entity> entities, int maxSide = 3200)
+    /// <summary>
+    /// Draws one space given its entities. For a paper layout pass the model space as <paramref name="modelSpace"/>: the
+    /// view windows (viewports) of the sheet then show it, clipped, at the scale of the window; the sheet is drawn whole
+    /// (<paramref name="trimStrays"/> false), the model is trimmed of far-away stray objects.
+    /// </summary>
+    public static byte[] RenderPng(IEnumerable<Entity> entities, int maxSide = 3200, IEnumerable<Entity>? modelSpace = null, bool trimStrays = true)
     {
-        var scene = new Scene();
+        var scene = new Scene { ViewportSource = modelSpace, TrimStrays = trimStrays };
         scene.Walk(entities, Affine.Identity, default, hasParentColor: false, 0);
         if (scene.PointCount == 0 && scene.Texts.Count == 0) throw new ExtractorException("The drawing has nothing to draw.");
 
@@ -42,47 +46,58 @@ public static class DrawingRenderer
         canvas.Clear(SKColors.White);
         SKPoint Map(double x, double y) => new((float)((x - minX) * scale), (float)((maxY - y) * scale));
 
+        void WithClip(int clipId, Action draw)
+        {
+            if (clipId < 0) { draw(); return; }
+            var c = scene.Clips[clipId];
+            var a = Map(c.MinX, c.MaxY); var b = Map(c.MaxX, c.MinY);
+            canvas.Save();
+            canvas.ClipRect(new SKRect(a.X, a.Y, b.X, b.Y), SKClipOperation.Intersect, true);
+            draw();
+            canvas.Restore();
+        }
+
         // fills first, then lines, then text on top
         foreach (var fill in scene.Fills)
         {
-            var builder = new SKPathBuilder();
-            for (var i = 0; i < fill.Points.Length; i++)
+            WithClip(fill.ClipId, () =>
             {
-                var p = Map(fill.Points[i].X, fill.Points[i].Y);
-                if (i == 0) builder.MoveTo(p); else builder.LineTo(p);
-            }
-            builder.Close();
-            using var path = builder.Detach();
-            using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = fill.Color };
-            canvas.DrawPath(path, paint);
+                var builder = new SKPathBuilder();
+                for (var i = 0; i < fill.Points.Length; i++)
+                {
+                    var p = Map(fill.Points[i].X, fill.Points[i].Y);
+                    if (i == 0) builder.MoveTo(p); else builder.LineTo(p);
+                }
+                builder.Close();
+                using var path = builder.Detach();
+                using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = fill.Color };
+                canvas.DrawPath(path, paint);
+            });
         }
 
-        var builders = new Dictionary<(uint Color, float Width), SKPathBuilder>();
+        var builders = new Dictionary<(uint Color, float Width, int Clip), SKPathBuilder>();
+        foreach (var line in scene.Lines)
         {
-            foreach (var line in scene.Lines)
+            if (line.Points.Length < 2) continue;
+            var key = ((uint)line.Color, line.Width, line.ClipId);
+            if (!builders.TryGetValue(key, out var path)) builders[key] = path = new SKPathBuilder();
+            path.MoveTo(Map(line.Points[0].X, line.Points[0].Y));
+            for (var i = 1; i < line.Points.Length; i++) path.LineTo(Map(line.Points[i].X, line.Points[i].Y));
+            if (line.Closed) path.Close();
+        }
+        foreach (var ((color, widthPx, clipId), builder) in builders)
+        {
+            using var path = builder.Detach();
+            using var paint = new SKPaint
             {
-                if (line.Points.Length < 2) continue;
-                var key = ((uint)line.Color, line.Width);
-                if (!builders.TryGetValue(key, out var path)) builders[key] = path = new SKPathBuilder();
-                var first = Map(line.Points[0].X, line.Points[0].Y);
-                path.MoveTo(first);
-                for (var i = 1; i < line.Points.Length; i++) path.LineTo(Map(line.Points[i].X, line.Points[i].Y));
-                if (line.Closed) path.Close();
-            }
-            foreach (var ((color, widthPx), builder) in builders)
-            {
-                using var path = builder.Detach();
-                using var paint = new SKPaint
-                {
-                    IsAntialias = true,
-                    Style = SKPaintStyle.Stroke,
-                    Color = new SKColor(color),
-                    StrokeWidth = widthPx * Math.Max(1f, pw / 1600f),
-                    StrokeJoin = SKStrokeJoin.Round,
-                    StrokeCap = SKStrokeCap.Round,
-                };
-                canvas.DrawPath(path, paint);
-            }
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                Color = new SKColor(color),
+                StrokeWidth = widthPx * Math.Max(1f, pw / 1600f),
+                StrokeJoin = SKStrokeJoin.Round,
+                StrokeCap = SKStrokeCap.Round,
+            };
+            WithClip(clipId, () => canvas.DrawPath(path, paint));
         }
 
         var typeface = Fonts.Cyrillic;
@@ -90,26 +105,7 @@ public static class DrawingRenderer
         {
             var size = (float)(t.Height * scale / 0.72);
             if (size < 2.5f) continue;
-            using var font = new SKFont(typeface, Math.Min(size, 400f)) { ScaleX = (float)Math.Clamp(t.WidthFactor, 0.2, 4) };
-            using var paint = new SKPaint { IsAntialias = true, Color = t.Color };
-            var lineStep = size * 1.25f;
-            var origin = Map(t.X, t.Y);
-            canvas.Save();
-            canvas.Translate(origin);
-            canvas.RotateRadians((float)-t.Rotation);
-            var total = lineStep * (t.Lines.Length - 1);
-            // vertical anchor: top lines start below the anchor, bottom lines end on it
-            var top = t.VAnchor switch { 0 => 0f, 1 => -total / 2f, _ => -total };
-            for (var i = 0; i < t.Lines.Length; i++)
-            {
-                var text = t.Lines[i];
-                if (text.Length == 0) continue;
-                var w = font.MeasureText(text);
-                var x = t.HAnchor switch { 0 => 0f, 1 => -w / 2f, _ => -w };
-                var y = top + i * lineStep + (t.VAnchor == 0 ? size * 0.72f : t.VAnchor == 1 ? size * 0.36f : 0f);
-                canvas.DrawText(text, x, y, SKTextAlign.Left, font, paint);
-            }
-            canvas.Restore();
+            WithClip(t.ClipId, () => DrawText(canvas, t, Map(t.X, t.Y), size, (float)scale, typeface));
         }
 
         using var image = SKImage.FromBitmap(bmp);
@@ -117,19 +113,56 @@ public static class DrawingRenderer
         return data.ToArray();
     }
 
+    private static void DrawText(SKCanvas canvas, TextItem t, SKPoint origin, float size, float scale, SKTypeface typeface)
+    {
+        using var font = new SKFont(typeface, Math.Min(size, 400f)) { ScaleX = (float)Math.Clamp(t.WidthFactor, 0.2, 4) };
+        using var paint = new SKPaint { IsAntialias = true, Color = t.Color };
+        if (t.FitWidth > 0 && t.Lines.Length == 1 && t.Lines[0].Length > 0)
+        {
+            // "Fit" squeezes or stretches the text between its two points, "Aligned" also scales the height with it
+            var measured = font.MeasureText(t.Lines[0]);
+            var wanted = (float)(t.FitWidth * scale);
+            if (measured > 1 && wanted > 1)
+            {
+                var ratio = wanted / measured;
+                if (t.KeepRatio) { font.Size = Math.Min(font.Size * ratio, 400f); size = font.Size; }
+                else font.ScaleX = (float)Math.Clamp(font.ScaleX * ratio, 0.1, 6);
+            }
+        }
+        var lineStep = size * 1.25f;
+        canvas.Save();
+        canvas.Translate(origin);
+        canvas.RotateRadians((float)-t.Rotation);
+        var total = lineStep * (t.Lines.Length - 1);
+        // vertical anchor: top lines start below the anchor, bottom lines end on it
+        var top = t.VAnchor switch { 0 => 0f, 1 => -total / 2f, _ => -total };
+        for (var i = 0; i < t.Lines.Length; i++)
+        {
+            var text = t.Lines[i];
+            if (text.Length == 0) continue;
+            var w = font.MeasureText(text);
+            var x = t.HAnchor switch { 0 => 0f, 1 => -w / 2f, _ => -w };
+            var y = top + i * lineStep + (t.VAnchor == 0 ? size * 0.72f : t.VAnchor == 1 ? size * 0.36f : 0f);
+            canvas.DrawText(text, x, y, SKTextAlign.Left, font, paint);
+        }
+        canvas.Restore();
+    }
+
     // -- scene -----------------------------------------------------------------------------------------
     private readonly record struct Pt(double X, double Y);
 
-    private sealed class Line(Pt[] points, bool closed, SKColor color, float width)
+    private sealed class Line(Pt[] points, bool closed, SKColor color, float width, int clipId)
     {
+        public int ClipId { get; } = clipId;
         public Pt[] Points { get; } = points;
         public bool Closed { get; } = closed;
         public SKColor Color { get; } = color;
         public float Width { get; } = width;
     }
 
-    private sealed class Fill(Pt[] points, SKColor color)
+    private sealed class Fill(Pt[] points, SKColor color, int clipId)
     {
+        public int ClipId { get; } = clipId;
         public Pt[] Points { get; } = points;
         public SKColor Color { get; } = color;
     }
@@ -141,6 +174,9 @@ public static class DrawingRenderer
         public int HAnchor;   // 0 left, 1 centre, 2 right
         public int VAnchor;   // 0 top (first line hangs below), 1 middle, 2 bottom (last line sits on the anchor)
         public SKColor Color;
+        public double FitWidth;        // "Fit" / "Aligned" text: the distance between its two points, in drawing units
+        public bool KeepRatio;         // Aligned: height follows the width
+        public int ClipId = -1;
     }
 
     /// <summary>2D affine transform: x' = A*x + C*y + E, y' = B*x + D*y + F.</summary>
@@ -162,6 +198,10 @@ public static class DrawingRenderer
         public readonly List<Line> Lines = [];
         public readonly List<Fill> Fills = [];
         public readonly List<TextItem> Texts = [];
+        public readonly List<(double MinX, double MinY, double MaxX, double MaxY)> Clips = [];
+        public IEnumerable<Entity>? ViewportSource;
+        public bool TrimStrays = true;
+        private int _clip = -1;
         private readonly SKColor _ink = new(20, 20, 20);
         public int PointCount;
 
@@ -173,13 +213,16 @@ public static class DrawingRenderer
             {
                 if (double.IsFinite(x) && double.IsFinite(y) && xs.Count < 2_000_000) { xs.Add(x); ys.Add(y); }
             }
-            foreach (var l in Lines) foreach (var p in l.Points) Add(p.X, p.Y);
-            foreach (var f in Fills) foreach (var p in f.Points) Add(p.X, p.Y);
+            foreach (var l in Lines) if (l.ClipId < 0) foreach (var p in l.Points) Add(p.X, p.Y);
+            foreach (var f in Fills) if (f.ClipId < 0) foreach (var p in f.Points) Add(p.X, p.Y);
+            // what a view window shows is limited to the window
+            foreach (var c in Clips) { Add(c.MinX, c.MinY); Add(c.MaxX, c.MaxY); }
             foreach (var t in Texts)
             {
+                if (t.ClipId >= 0) continue;
                 // a generous box around the text: width from the longest line, height from the line count
                 var chars = t.Lines.Length == 0 ? 0 : t.Lines.Max(s => s.Length);
-                var w = chars * t.Height * 0.85 * t.WidthFactor;
+                var w = t.FitWidth > 0 ? t.FitWidth : chars * t.Height * 0.85 * t.WidthFactor;
                 var left = t.HAnchor switch { 0 => 0.0, 1 => -w / 2, _ => -w };
                 var up = t.Height * 1.3 * (t.VAnchor == 2 ? t.Lines.Length : 1);
                 var down = t.Height * 1.3 * (t.VAnchor == 0 ? t.Lines.Length : 1);
@@ -188,11 +231,17 @@ public static class DrawingRenderer
                     Add(t.X + dx * cos - dy * sin, t.Y + dx * sin + dy * cos);
             }
             if (xs.Count == 0) return (0, 0, 1, 1);
-            if (xs.Count < 400) return (xs.Min(), ys.Min(), xs.Max(), ys.Max());
-            // a few stray objects far away from the drawing must not shrink everything to a dot
-            xs.Sort(); ys.Sort();
+            var full = (xs.Min(), ys.Min(), xs.Max(), ys.Max());
+            if (!TrimStrays || xs.Count < 400) return full;
+            // a few stray objects far away from the drawing must not shrink everything to a dot: cut the outermost
+            // 0.2 % only when that really changes the picture (the frame of a sheet has few points but is no stray)
+            var sx = xs.ToList(); var sy = ys.ToList();
+            sx.Sort(); sy.Sort();
             double Q(List<double> v, double q) => v[(int)Math.Clamp(q * (v.Count - 1), 0, v.Count - 1)];
-            return (Q(xs, 0.002), Q(ys, 0.002), Q(xs, 0.998), Q(ys, 0.998));
+            var trimmed = (Q(sx, 0.002), Q(sy, 0.002), Q(sx, 0.998), Q(sy, 0.998));
+            var fullW = full.Item3 - full.Item1; var fullH = full.Item4 - full.Item2;
+            var trimW = trimmed.Item3 - trimmed.Item1; var trimH = trimmed.Item4 - trimmed.Item2;
+            return fullW <= 8 * trimW && fullH <= 8 * trimH ? full : trimmed;
         }
 
         private SKColor ColorOf(Entity e, SKColor parent, bool hasParent)
@@ -241,7 +290,7 @@ public static class DrawingRenderer
         {
             if (pts.Length < 2) return;
             PointCount += pts.Length;
-            Lines.Add(new Line(pts, closed, color, Width(e)));
+            Lines.Add(new Line(pts, closed, color, Width(e), _clip));
         }
 
         public void Walk(IEnumerable<Entity> entities, Affine m, SKColor parentColor, bool hasParentColor, int depth)
@@ -291,7 +340,7 @@ public static class DrawingRenderer
                             var pts = new[] { so.FirstCorner, so.SecondCorner, so.FourthCorner, so.ThirdCorner }
                                 .Select(p => Tx(m, p.X, p.Y, so.Normal.Z)).ToArray();
                             PointCount += 4;
-                            Fills.Add(new Fill(pts, color));
+                            Fills.Add(new Fill(pts, color, _clip));
                             break;
                         }
                     case Face3D f3:
@@ -312,8 +361,34 @@ public static class DrawingRenderer
                     case Insert ins:
                         WalkInsert(ins, m, color, depth);
                         break;
+                    case Viewport vp:
+                        WalkViewport(vp, m, depth);
+                        break;
                 }
             }
+        }
+
+        /// <summary>A view window of a sheet: the model, clipped to the window, at the window's scale.</summary>
+        private void WalkViewport(Viewport vp, Affine m, int depth)
+        {
+            if (ViewportSource is null || _clip >= 0 || depth >= MaxDepth) return;
+            if (vp.RepresentsPaper || vp.Width <= 0 || vp.Height <= 0 || vp.ViewHeight <= 0) return;
+            // only plan views (looking straight down); 3D views are not drawn
+            if (vp.ViewDirection.Z < 0.99) return;
+            var s = vp.Height / vp.ViewHeight;
+            var twist = -vp.TwistAngle;
+            var (cos, sin) = (Math.Cos(twist), Math.Sin(twist));
+            double vcx = vp.ViewCenter.X + vp.ViewTarget.X, vcy = vp.ViewCenter.Y + vp.ViewTarget.Y;
+            var view = new Affine(s * cos, s * sin, -s * sin, s * cos,
+                vp.Center.X - (s * cos * vcx - s * sin * vcy), vp.Center.Y - (s * sin * vcx + s * cos * vcy));
+            var inner = m.Then(view);
+            var corner1 = m.Apply(vp.Center.X - vp.Width / 2, vp.Center.Y - vp.Height / 2);
+            var corner2 = m.Apply(vp.Center.X + vp.Width / 2, vp.Center.Y + vp.Height / 2);
+            Clips.Add((Math.Min(corner1.X, corner2.X), Math.Min(corner1.Y, corner2.Y), Math.Max(corner1.X, corner2.X), Math.Max(corner1.Y, corner2.Y)));
+            var before = _clip;
+            _clip = Clips.Count - 1;
+            try { Walk(ViewportSource, inner, default, false, depth + 1); }
+            finally { _clip = before; }
         }
 
         private void WalkInsert(Insert ins, Affine m, SKColor color, int depth)
@@ -448,28 +523,45 @@ public static class DrawingRenderer
 
         private void AddText(TextEntity t, Affine m, SKColor color)
         {
-            var useAlign = t.HorizontalAlignment is not TextHorizontalAlignment.Left || t.VerticalAlignment is not TextVerticalAlignmentType.Baseline;
-            var anchor = useAlign && (t.AlignmentPoint.X != 0 || t.AlignmentPoint.Y != 0) ? t.AlignmentPoint : t.InsertPoint;
-            var p = Tx(m, anchor.X, anchor.Y, t.Normal.Z);
             var h = t.Height > 0 ? t.Height : 2.5;
+            var horizontal = t.HorizontalAlignment;
+            var stretched = horizontal is TextHorizontalAlignment.Aligned or TextHorizontalAlignment.Fit;
+            var useAlign = horizontal is not TextHorizontalAlignment.Left || t.VerticalAlignment is not TextVerticalAlignmentType.Baseline;
+            var hasSecondPoint = t.AlignmentPoint.X != 0 || t.AlignmentPoint.Y != 0;
+            // Aligned / Fit text runs from the insertion point to the second point; the others hang on the alignment point
+            var anchor = !stretched && useAlign && hasSecondPoint ? t.AlignmentPoint : t.InsertPoint;
+            var p = Tx(m, anchor.X, anchor.Y, t.Normal.Z);
+            var rotation = t.Rotation;
+            double fit = 0;
+            if (stretched && hasSecondPoint)
+            {
+                var end = Tx(m, t.AlignmentPoint.X, t.AlignmentPoint.Y, t.Normal.Z);
+                var (dx, dy) = (end.X - p.X, end.Y - p.Y);
+                fit = Math.Sqrt(dx * dx + dy * dy);
+                if (fit > 0) rotation = Math.Atan2(dy, dx) - m.AngleX;
+            }
             Texts.Add(new TextItem
             {
                 X = p.X, Y = p.Y,
                 Height = h * m.ScaleY,
-                Rotation = t.Rotation + m.AngleX,
+                Rotation = rotation + m.AngleX,
                 WidthFactor = t.WidthFactor > 0 ? t.WidthFactor : 1,
                 Lines = [CadText.Clean(t.Value).Replace("\n", " ")],
-                HAnchor = t.HorizontalAlignment switch { TextHorizontalAlignment.Center or TextHorizontalAlignment.Middle or TextHorizontalAlignment.Aligned or TextHorizontalAlignment.Fit => 1, TextHorizontalAlignment.Right => 2, _ => 0 },
+                HAnchor = horizontal switch { TextHorizontalAlignment.Center or TextHorizontalAlignment.Middle => 1, TextHorizontalAlignment.Right => 2, _ => 0 },
                 // single line: "baseline" and "bottom" put the text above the anchor, "middle" centres, "top" hangs below
-                VAnchor = t.VerticalAlignment switch { TextVerticalAlignmentType.Top => 0, TextVerticalAlignmentType.Middle => 1, _ => 2 },
+                VAnchor = horizontal == TextHorizontalAlignment.Middle ? 1
+                    : t.VerticalAlignment switch { TextVerticalAlignmentType.Top => 0, TextVerticalAlignmentType.Middle => 1, _ => 2 },
+                FitWidth = fit,
+                KeepRatio = horizontal == TextHorizontalAlignment.Aligned,
                 Color = color,
+                ClipId = _clip,
             });
             PointCount += 2;
         }
 
         private void AddMText(MText mt, Affine m, SKColor color)
         {
-            var lines = CadText.Clean(string.Join('\n', mt.GetPlainTextLines())).Split('\n');
+            var lines = CadText.Clean(mt.Value).Split('\n');
             if (lines.Length == 0 || lines.All(string.IsNullOrWhiteSpace)) return;
             var p = m.Apply(mt.InsertPoint.X, mt.InsertPoint.Y);
             var h = mt.Height > 0 ? mt.Height : 2.5;
@@ -486,6 +578,7 @@ public static class DrawingRenderer
                 VAnchor = at is AttachmentPointType.MiddleLeft or AttachmentPointType.MiddleCenter or AttachmentPointType.MiddleRight ? 1
                     : at is AttachmentPointType.BottomLeft or AttachmentPointType.BottomCenter or AttachmentPointType.BottomRight ? 2 : 0,
                 Color = color,
+                ClipId = _clip,
             });
             PointCount += 2;
         }
