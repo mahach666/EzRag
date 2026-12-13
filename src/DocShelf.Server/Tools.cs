@@ -70,8 +70,14 @@ public sealed class DocShelfTools(DocShelfCore core)
         IEnumerable<ChunkRow> chunks = core.Db.FileChunks(row.Id);
         if (page is { } p)
             chunks = chunks.Where(c => c.PageFrom is { } from && from <= p && p <= (c.PageTo ?? from));
+        var lastHeading = "";
         var text = string.Join("\n\n", chunks.Select(c =>
-            $"[{c.Kind}{(c.PageFrom is > 0 ? $", p. {c.PageFrom}" : "")}] {c.Text}"));
+        {
+            // show the section path whenever it changes, so a reader sees where a passage sits
+            var heading = c.Heading.Length > 0 && c.Heading != lastHeading ? $"## {c.Heading}\n" : "";
+            lastHeading = c.Heading;
+            return $"{heading}[{c.Kind}{(c.PageFrom is > 0 ? $", p. {c.PageFrom}" : "")}] {c.Text}";
+        }));
         if (text.Length == 0) return page is not null ? "No text on that page." : "The file has no text.";
         var maxChars = Math.Clamp(max_chars, 500, 30000);
         offset = Math.Clamp(offset, 0, text.Length);

@@ -6,8 +6,8 @@ using DocShelf.Models;
 namespace DocShelf.Extract;
 
 /// <summary>
-/// DXF and DWG drawings: every text, title-block attribute and dimension label, plus a rendered picture
-/// (LibreOffice draws the DXF into a PDF page, which is rasterised).
+/// DXF and DWG drawings: every text, title-block attribute and dimension label, plus a picture of model space
+/// drawn by <see cref="DrawingRenderer"/>.
 /// </summary>
 public sealed class DxfExtractor : IExtractor
 {
@@ -46,7 +46,7 @@ public sealed class DxfExtractor : IExtractor
         {
             try
             {
-                var png = await RenderAsync(doc, path, ext, outDir, ct);
+                var png = await Task.Run(() => DrawingRenderer.RenderPng(doc), ct);
                 await File.WriteAllBytesAsync(Path.Combine(outDir, "drawing.png"), png, ct);
                 blocks.Add(new Block { Type = BlockType.Figure, Image = "drawing.png", Meta = { ["drawing"] = "true" } });
             }
@@ -59,33 +59,6 @@ public sealed class DxfExtractor : IExtractor
         }
         if (blocks.Count == 0) throw new ExtractorException("Nothing could be read from the drawing.");
         return new ParsedDocument { Blocks = blocks, Parser = "dxf", Pages = 1, Warnings = warnings };
-    }
-
-    private static async Task<byte[]> RenderAsync(CadDocument doc, string path, string ext, string outDir, CancellationToken ct)
-    {
-        var work = Path.Combine(Path.GetTempPath(), "docshelf-dxf-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(work);
-        try
-        {
-            var dxf = path;
-            if (ext == ".dwg")
-            {
-                dxf = Path.Combine(work, Path.GetFileNameWithoutExtension(path) + ".dxf");
-                using var writer = new DxfWriter(dxf, doc, false);
-                writer.Write();
-            }
-            else if (!string.Equals(Path.GetExtension(dxf), ".dxf", StringComparison.OrdinalIgnoreCase))
-            {
-                dxf = Path.Combine(work, "drawing.dxf");
-                File.Copy(path, dxf);
-            }
-            var pdf = await OfficeConverter.ConvertAsync(dxf, "pdf", Path.Combine(work, "pdf"), ct, timeoutSeconds: 120);
-            return PdfTools.RenderPagePngWide(pdf, 1, maxSide: 2400);
-        }
-        finally
-        {
-            try { Directory.Delete(work, true); } catch (IOException) { }
-        }
     }
 
     public static List<string> ReadTexts(CadDocument doc)
@@ -123,8 +96,12 @@ public sealed class DxfExtractor : IExtractor
             case AttributeBase a when !string.IsNullOrWhiteSpace(a.Value):
                 items.Add((a.InsertPoint.X, a.InsertPoint.Y, string.IsNullOrEmpty(a.Tag) ? a.Value : $"{a.Tag}: {a.Value}"));
                 break;
-            case Dimension d when !string.IsNullOrEmpty(d.Text) && d.Text != "<>":
-                items.Add((d.TextMiddlePoint.X, d.TextMiddlePoint.Y, d.Text));
+            case Dimension d:
+                // "<>" or nothing means "show the measured value"
+                var label = string.IsNullOrEmpty(d.Text) || d.Text == "<>"
+                    ? (d.Measurement > 0 ? d.Measurement.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")
+                    : d.Text.Replace("<>", d.Measurement.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                if (label.Length > 0) items.Add((d.TextMiddlePoint.X, d.TextMiddlePoint.Y, label));
                 break;
             case Insert ins:
                 foreach (var attr in ins.Attributes)

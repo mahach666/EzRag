@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
+using SkiaSharp;
 using DocShelf.Extract;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -202,4 +203,72 @@ public sealed class BrokenModelServer : IDisposable
     }
 
     public void Dispose() => _app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+}
+
+
+/// <summary>Synthetic pictures for orientation tests.</summary>
+public static class TestImages
+{
+    /// <summary>
+    /// A JPEG with the given EXIF orientation. Its pixels are stored so that, once the orientation is applied, the red
+    /// marker sits at the top-left of the upright picture (the way a camera stores a rotated shot).
+    /// </summary>
+    public static byte[] ExifTagged(int exifOrientation, out SKSizeI storedSize)
+    {
+        const int w = 160, h = 96;             // upright size
+        // upright picture: white, red 24x24 marker at top-left, blue bar at the bottom-right to tell mirrors apart
+        using var upright = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque);
+        using (var c = new SKCanvas(upright))
+        {
+            c.Clear(SKColors.White);
+            using var red = new SKPaint { Color = new SKColor(230, 20, 20) };
+            using var blue = new SKPaint { Color = new SKColor(20, 20, 230) };
+            c.DrawRect(0, 0, 24, 24, red);
+            c.DrawRect(w - 60, h - 10, 60, 10, blue);
+        }
+        // stored = inverse of the orientation transform applied to the upright picture
+        var swap = exifOrientation >= 5;
+        var sw = swap ? h : w; var sh = swap ? w : h;
+        using var stored = new SKBitmap(sw, sh, SKColorType.Rgba8888, SKAlphaType.Opaque);
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                // where does upright pixel (x, y) live in the stored picture?
+                (int X, int Y) p = exifOrientation switch
+                {
+                    2 => (w - 1 - x, y),
+                    3 => (w - 1 - x, h - 1 - y),
+                    4 => (x, h - 1 - y),
+                    5 => (y, x),
+                    6 => (y, w - 1 - x),      // rotate 90 CW to display: stored(sx, sy) shows at (h-1-sy, sx)
+                    7 => (h - 1 - y, w - 1 - x),
+                    8 => (h - 1 - y, x),
+                    _ => (x, y),
+                };
+                stored.SetPixel(p.X, p.Y, upright.GetPixel(x, y));
+            }
+        using var image = SKImage.FromBitmap(stored);
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, 95);
+        storedSize = new SKSizeI(sw, sh);
+        return JpegWithExifOrientation(data.ToArray(), exifOrientation);
+    }
+
+    /// <summary>Inserts an APP1/Exif segment with only the orientation tag right after the JPEG start marker.</summary>
+    private static byte[] JpegWithExifOrientation(byte[] jpeg, int orientation)
+    {
+        byte[] exif =
+        [
+            0xFF, 0xE1, 0x00, 0x1E,                      // APP1, length 30
+            (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0, 0,
+            (byte)'M', (byte)'M', 0x00, 0x2A, 0, 0, 0, 8, // TIFF header, big endian, IFD at 8
+            0x00, 0x01,                                  // one entry
+            0x01, 0x12, 0x00, 0x03, 0, 0, 0, 1, 0x00, (byte)orientation, 0, 0, // Orientation, SHORT, 1
+            0, 0, 0, 0,                                  // no next IFD
+        ];
+        var result = new byte[jpeg.Length + exif.Length];
+        Buffer.BlockCopy(jpeg, 0, result, 0, 2);
+        Buffer.BlockCopy(exif, 0, result, 2, exif.Length);
+        Buffer.BlockCopy(jpeg, 2, result, 2 + exif.Length, jpeg.Length - 2);
+        return result;
+    }
 }

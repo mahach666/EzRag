@@ -112,7 +112,10 @@ def main() -> int:
                 fail(f"{rel}: text contains '{phrase}' which must be ignored")
         if "ocr_truth" in spec:
             truth = words(spec["ocr_truth"])
-            ocr_text = norm("\n".join(c["text"] for c in chunks if c["kind"] not in ("figure", "page")))
+            # headings are searchable too (they are part of what is indexed), so they count as recognised text
+            ocr_text = norm(
+                "\n".join(f"{c.get('heading') or ''}\n{c['text']}" for c in chunks if c["kind"] not in ("figure", "page"))
+            )
             got = words(ocr_text)
             recall = len(truth & got) / max(1, len(truth))
             info["ocr_recall"] = round(recall, 2)

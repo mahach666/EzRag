@@ -146,7 +146,7 @@ public class DrawingTests
         using var dir = new TempDir();
         var doc = await Read(Paths.CorpusFile("drawings/plan_floor1.dxf"), dir.Path);
         var text = string.Join("\n", doc.Blocks.Select(b => b.Text));
-        foreach (var phrase in new[] { "101 Холл", "102 Кабинет", "Экспликация помещений", "21-ПЗ-АР", "Жилой дом № 5" })
+        foreach (var phrase in new[] { "101 Холл", "102 Кабинет", "Экспликация помещений", "21-ПЗ-АР", "Жилой дом № 5", "12000" })
             Assert.Contains(phrase, text);
         Assert.Contains("Слои чертежа", text);
     }
@@ -161,7 +161,7 @@ public class DrawingTests
         Assert.Contains("Анкерные болты М24", text);
     }
 
-    [NeedsLibreOfficeFact]
+    [Fact]
     public async Task The_drawing_is_also_rendered_as_a_picture_with_ink_on_it()
     {
         using var dir = new TempDir();
@@ -170,11 +170,59 @@ public class DrawingTests
         Assert.Equal("true", figure.Meta["drawing"]);
         using var bmp = SKBitmap.Decode(Path.Combine(dir.Path, figure.Image));
         Assert.True(bmp.Width >= 800);
+        Assert.True(DarkPixels(bmp) > 200, "the picture should show the lines of the drawing");
+    }
+
+    private static int DarkPixels(SKBitmap bmp)
+    {
         var dark = 0;
-        for (var y = 0; y < bmp.Height; y += 4)
-            for (var x = 0; x < bmp.Width; x += 4)
-                if (bmp.GetPixel(x, y).Red < 128) dark++;
-        Assert.True(dark > 200, "the picture should show the lines of the drawing");
+        for (var y = 0; y < bmp.Height; y += 2)
+            for (var x = 0; x < bmp.Width; x += 2)
+                if (bmp.GetPixel(x, y).Red < 160) dark++;
+        return dark;
+    }
+
+    [Fact]
+    public async Task A_dwg_is_drawn_too_and_white_lines_show_dark_on_the_page()
+    {
+        using var dir = new TempDir();
+        var cad = new CadDocument();
+        // ACI 7 is "white" in a CAD viewer and must not vanish on a white picture
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 0, 0), EndPoint = new CSMath.XYZ(100, 0, 0), Color = new ACadSharp.Color(7) });
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(100, 0, 0), EndPoint = new CSMath.XYZ(100, 60, 0), Color = new ACadSharp.Color(7) });
+        cad.Entities.Add(new ACadSharp.Entities.Circle { Center = new CSMath.XYZ(50, 30, 0), Radius = 20 });
+        cad.Entities.Add(new TextEntity { Value = "Деталь 5", InsertPoint = new CSMath.XYZ(10, 70, 0), Height = 6 });
+        var dwg = dir.File("part.dwg");
+        using (var writer = new DwgWriter(dwg, cad)) writer.Write();
+        var doc = await Read(dwg, dir.Path);
+        Assert.DoesNotContain(doc.Warnings, w => w.Code == "dxf_render_failed");
+        var figure = Assert.Single(doc.Blocks, b => b.Type == BlockType.Figure);
+        using var bmp = SKBitmap.Decode(Path.Combine(dir.Path, figure.Image));
+        Assert.True(DarkPixels(bmp) > 300);
+    }
+
+    [Fact]
+    public void Block_inserts_and_far_away_strays_do_not_break_the_picture()
+    {
+        var cad = new CadDocument();
+        var block = new ACadSharp.Tables.BlockRecord("BOLT");
+        block.Entities.Add(new ACadSharp.Entities.Circle { Center = new CSMath.XYZ(0, 0, 0), Radius = 5 });
+        block.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(-5, 0, 0), EndPoint = new CSMath.XYZ(5, 0, 0) });
+        cad.BlockRecords.Add(block);
+        for (var i = 0; i < 300; i++)
+            cad.Entities.Add(new ACadSharp.Entities.Insert(block) { InsertPoint = new CSMath.XYZ(i % 30 * 12, i / 30 * 12, 0), Rotation = i * 0.1 });
+        // one stray point of a long-forgotten construction line, a thousand times farther than everything else
+        cad.Entities.Add(new ACadSharp.Entities.Line { StartPoint = new CSMath.XYZ(0, 0, 0), EndPoint = new CSMath.XYZ(400000, 400000, 0) });
+        var png = DrawingRenderer.RenderPng(cad, 1200);
+        using var bmp = SKBitmap.Decode(png);
+        Assert.True(bmp.Width >= 600 && bmp.Height >= 300);
+        Assert.True(DarkPixels(bmp) > 2000, "the bolts must stay big enough to see");
+    }
+
+    [Fact]
+    public void An_empty_drawing_cannot_be_drawn()
+    {
+        Assert.Throws<ExtractorException>(() => DrawingRenderer.RenderPng(new CadDocument()));
     }
 
     [Fact]
@@ -208,6 +256,84 @@ public class DrawingTests
         using var dir = new TempDir();
         File.WriteAllText(dir.File("bad.dxf"), "this is not a drawing");
         await Assert.ThrowsAsync<ExtractorException>(() => Read(dir.File("bad.dxf"), dir.Path));
+    }
+}
+
+public class ImageToolsTests
+{
+    [Fact]
+    public void A_fax_tiff_is_decoded_page_by_page_with_its_resolution()
+    {
+        var data = File.ReadAllBytes(Paths.CorpusFile("images/fax_2pages.tif"));
+        Assert.True(ImageTools.IsTiff(data));
+        Assert.Equal(2, ImageTools.TiffPageCount(data));
+        Assert.Equal(200, ImageTools.TiffDpi(data, 0), 1);
+        using var page = ImageTools.DecodeOpaque(data);
+        Assert.True(page.Width > 800 && page.Height > page.Width);
+        var size = ImageTools.Size(data);
+        Assert.Equal((page.Width, page.Height), size);
+        var dark = 0;
+        for (var y = 0; y < page.Height; y += 4)
+            for (var x = 0; x < page.Width; x += 4)
+                if (page.GetPixel(x, y).Red < 100) dark++;
+        Assert.True(dark > 300, "the page should have text on it");
+    }
+
+    [Fact]
+    public void The_pages_of_a_tiff_become_a_pdf_with_the_page_size_of_the_scan()
+    {
+        using var dir = new TempDir();
+        var data = File.ReadAllBytes(Paths.CorpusFile("images/fax_2pages.tif"));
+        var pdf = dir.File("pages.pdf");
+        Assert.Equal(2, ImageTools.TiffToPdf(data, pdf));
+        Assert.Equal(2, PdfTools.PageCount(pdf));
+        var (w, h) = PdfTools.PageSize(pdf, 1);
+        Assert.InRange(w * 200 / 72, 600, 3000);   // 200 dpi
+        Assert.True(h > w);
+    }
+
+    [Fact]
+    public void A_photo_stored_sideways_is_turned_upright_by_its_rotation_flag()
+    {
+        var upright = File.ReadAllBytes(Paths.CorpusFile("images/photo_page.jpg"));
+        var sideways = File.ReadAllBytes(Paths.CorpusFile("images/photo_rotated.jpg"));
+        Assert.False(ImageTools.NeedsNormalising(upright));
+        Assert.True(ImageTools.NeedsNormalising(sideways));
+        using var a = ImageTools.DecodeOpaque(upright);
+        using var b = ImageTools.DecodeOpaque(sideways);
+        Assert.Equal((a.Width, a.Height), (b.Width, b.Height));
+        Assert.Equal((a.Width, a.Height), ImageTools.Size(sideways));
+        // same picture: the mean difference of a coarse grey grid stays small (the file was re-compressed)
+        double diff = 0; var n = 0;
+        for (var y = 0; y < a.Height; y += 16)
+            for (var x = 0; x < a.Width; x += 16) { diff += Math.Abs(a.GetPixel(x, y).Red - b.GetPixel(x, y).Red); n++; }
+        Assert.True(diff / n < 25, $"mean difference {diff / n}");
+    }
+
+    [Theory]
+    [InlineData(SKEncodedOrigin.TopRight)]
+    [InlineData(SKEncodedOrigin.BottomRight)]
+    [InlineData(SKEncodedOrigin.BottomLeft)]
+    [InlineData(SKEncodedOrigin.LeftTop)]
+    [InlineData(SKEncodedOrigin.RightTop)]
+    [InlineData(SKEncodedOrigin.RightBottom)]
+    [InlineData(SKEncodedOrigin.LeftBottom)]
+    public void Every_exif_rotation_puts_the_marked_corner_back_where_it_belongs(SKEncodedOrigin origin)
+    {
+        // A 4x2 picture whose top-left pixel (as displayed) is red; stored the way a camera would store it.
+        // Decoding must give back the red pixel at the top-left of the upright picture.
+        var exifValue = origin switch
+        {
+            SKEncodedOrigin.TopRight => 2, SKEncodedOrigin.BottomRight => 3, SKEncodedOrigin.BottomLeft => 4,
+            SKEncodedOrigin.LeftTop => 5, SKEncodedOrigin.RightTop => 6, SKEncodedOrigin.RightBottom => 7, _ => 8,
+        };
+        var jpeg = TestImages.ExifTagged(exifValue, out var storedSize);
+        using var upright = ImageTools.DecodeOpaque(jpeg);
+        var swapped = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+        Assert.Equal(swapped ? (storedSize.Height, storedSize.Width) : (storedSize.Width, storedSize.Height), (upright.Width, upright.Height));
+        // the marker lives in the first 16 x 16 block of the upright picture
+        var c = upright.GetPixel(6, 6);
+        Assert.True(c.Red > 150 && c.Green < 120 && c.Blue < 120, $"{origin}: expected red at the upright top-left, got {c}");
     }
 }
 
@@ -276,5 +402,62 @@ public class HubTests
         Assert.Equal("true", figure.Meta["whole_image"]);
         Assert.True(File.Exists(Path.Combine(dir.Path, "original.jpg")));
         Assert.Contains(doc.Blocks, b => b.Type == BlockType.Text && b.Text.Length > 30);
+    }
+
+    [NeedsTesseractFact]
+    public async Task A_multipage_fax_tiff_is_read_as_a_scanned_document()
+    {
+        using var dir = new TempDir();
+        var doc = await Hub().ExtractAsync(Paths.CorpusFile("images/fax_2pages.tif"), dir.Path, new ExtractOptions());
+        Assert.Equal(2, doc.Pages);
+        Assert.Contains(doc.Warnings, w => w.Code == "tiff_pages");
+        var text = string.Join("\n", doc.Blocks.Select(b => b.Text));
+        Assert.Contains("огнестойкости", text);
+        Assert.Contains("5589", text);
+        Assert.Equal([1, 2], doc.Blocks.Where(b => b.Type == BlockType.PageImage).Select(b => b.Page!.Value).ToArray());
+    }
+
+    [NeedsTesseractFact]
+    public async Task A_sideways_phone_photo_is_read_upright()
+    {
+        using var dir = new TempDir();
+        var doc = await Hub().ExtractAsync(Paths.CorpusFile("images/photo_rotated.jpg"), dir.Path, new ExtractOptions());
+        var text = string.Join("\n", doc.Blocks.Select(b => b.Text));
+        Assert.Contains("Протокол", text);
+        using var kept = SKBitmap.Decode(Path.Combine(dir.Path, "original.jpg"));
+        Assert.True(kept.Height > kept.Width, "the stored picture must be upright");
+    }
+
+    [Fact]
+    public async Task Docling_gets_the_upright_jpeg_for_a_sideways_photo_not_the_file_as_stored()
+    {
+        await using var serve = new FakeDoclingServe([]);
+        await serve.StartAsync();
+        serve.Answer("original.jpg", "notes.md");
+        using var dir = new TempDir();
+        var doc = await Hub(serve.Url).ExtractAsync(Paths.CorpusFile("images/photo_rotated.jpg"), dir.Path, new ExtractOptions { OcrEngine = "auto" });
+        Assert.Contains("original.jpg", serve.Received);
+        Assert.Equal("docling", doc.Parser);
+    }
+
+    [NeedsTesseractFact]
+    public async Task A_table_that_docling_did_not_read_is_added_from_plain_tesseract()
+    {
+        // Docling "found" one word on a scanned table: the plain Tesseract text must be added
+        var tiny = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(Paths.Fixtures, "notes.md.json")))!;
+        tiny["texts"] = new System.Text.Json.Nodes.JsonArray(tiny["texts"]![0]!.DeepClone());
+        tiny["texts"]![0]!["text"] = "Таблица";
+        tiny["texts"]![0]!["orig"] = "Таблица";
+        tiny["groups"] = new System.Text.Json.Nodes.JsonArray();
+        tiny["body"]!["children"] = new System.Text.Json.Nodes.JsonArray(System.Text.Json.Nodes.JsonNode.Parse("""{"$ref": "#/texts/0"}"""));
+        await using var serve = new FakeDoclingServe(new Dictionary<string, System.Text.Json.Nodes.JsonNode> { ["scan_table.png"] = tiny });
+        await serve.StartAsync();
+        using var dir = new TempDir();
+        var doc = await Hub(serve.Url).ExtractAsync(Paths.CorpusFile("images/scan_table.png"), dir.Path, new ExtractOptions());
+        Assert.Equal("docling", doc.Parser);
+        Assert.Contains(doc.Warnings, w => w.Code == "ocr_supplemented");
+        var text = string.Join("\n", doc.Blocks.Select(b => b.Text));
+        Assert.Contains("Таблица", text);
+        Assert.Contains("Двутавр", text);
     }
 }

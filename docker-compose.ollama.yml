@@ -1,6 +1,7 @@
 # Adds a local Ollama with a multilingual embedding model and points DocShelf at it.
 # docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
-# The first start downloads the model (about 0.6 GB); DocShelf starts when it is there.
+# The first start downloads the Ollama image (about 8 GB) and then the model (about 0.6 GB); DocShelf starts when
+# both are there. Expect a long wait on a slow connection.
 services:
   ollama:
     image: ollama/ollama:latest

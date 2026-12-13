@@ -73,6 +73,22 @@ public sealed class ServerFixture : IAsyncLifetime
 public class ServerTests(ServerFixture fx) : IClassFixture<ServerFixture>
 {
     [Fact]
+    public async Task Another_websites_page_cannot_fetch_the_first_run_key()
+    {
+        using var anon = fx.Client(null);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/bootstrap");
+        request.Headers.Add("Origin", "https://evil.example");
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+        var resp = await anon.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+        var body = await resp.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(ServerFixture.Key, body);
+        Assert.Contains("DOCSHELF_TOKEN", body);
+        // a plain client on the local address still gets the normal answer
+        Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync("/api/bootstrap")).StatusCode);
+    }
+
+    [Fact]
     public async Task Health_page_and_static_files_are_open_everything_else_needs_the_key()
     {
         using var anon = fx.Client(null);
@@ -372,5 +388,36 @@ public class McpTests(ServerFixture fx) : IClassFixture<ServerFixture>
         var byPage = await client.CallToolAsync("get_image", new Dictionary<string, object?> { ["file"] = "standard_text", ["page"] = 1 });
         Assert.True(byPage.IsError != true, Text(byPage));
         Assert.Single(byPage.Content.OfType<ImageContentBlock>());
+    }
+}
+
+public class BootstrapGuardTests
+{
+    [Theory]
+    [InlineData("localhost", "localhost:8765", "", "", true)]
+    [InlineData("127.0.0.1", "127.0.0.1:8765", "", "same-origin", true)]
+    [InlineData("127.0.0.1", "127.0.0.1:8765", "http://127.0.0.1:8765", "same-origin", true)]
+    [InlineData("::1", "[::1]:8765", "", "none", true)]
+    [InlineData("192.168.1.20", "192.168.1.20:8765", "", "", true)]
+    [InlineData("10.0.0.5", "10.0.0.5:8765", "", "", true)]
+    [InlineData("docshelf", "docshelf:8765", "", "", true)]
+    [InlineData("nas.local", "nas.local:8765", "", "", true)]
+    // another site's page asks the local server for the key
+    [InlineData("127.0.0.1", "127.0.0.1:8765", "https://evil.example", "cross-site", false)]
+    [InlineData("127.0.0.1", "127.0.0.1:8765", "", "cross-site", false)]
+    [InlineData("127.0.0.1", "127.0.0.1:8765", "https://evil.example", "", false)]
+    [InlineData("127.0.0.1", "127.0.0.1:8765", "", "same-site", false)]
+    // DNS rebinding: the name belongs to the attacker, the address behind it is local
+    [InlineData("attacker.example.com", "attacker.example.com:8765", "http://attacker.example.com:8765", "same-origin", false)]
+    // a public address or domain: use DOCSHELF_TOKEN instead
+    [InlineData("203.0.113.9", "203.0.113.9:8765", "", "", false)]
+    public void The_first_run_key_is_only_shown_to_a_browser_on_a_local_address(string host, string authority, string origin, string fetchSite, bool allowed) =>
+        Assert.Equal(allowed, ServerApp.BootstrapAllowed(host, authority, origin, fetchSite, null));
+
+    [Fact]
+    public void A_configured_public_address_is_trusted()
+    {
+        Assert.True(ServerApp.BootstrapAllowed("docs.example.com", "docs.example.com", "", "same-origin", "https://docs.example.com"));
+        Assert.False(ServerApp.BootstrapAllowed("other.example.com", "other.example.com", "", "same-origin", "https://docs.example.com"));
     }
 }

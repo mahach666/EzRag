@@ -42,9 +42,9 @@ document reader with its layout and table models baked in so that nothing is dow
 | Kind | Reader |
 | --- | --- |
 | Text, Markdown, CSV, source code (UTF-8, UTF-16, Windows-1251, cp866) | the server itself |
-| DXF and DWG drawings | the server itself: texts, title-block attributes, dimensions, layers, plus a rendered picture |
+| DXF and DWG drawings | the server itself: texts (model space and sheet layouts), title-block attributes, dimensions, layers, plus a picture it draws of model space (lines, arcs, polylines, blocks, texts; hatches and 3D are simplified) |
 | PDF | Docling (layout, tables, OCR). If Docling does not answer: the text layer, and Tesseract for pages without text |
-| Images and scans | Docling OCR; without it, Tesseract (table grids are erased first) |
+| Images and scans (PNG, JPEG, TIFF incl. multi-page fax, BMP, GIF, WebP) | Docling OCR, plus plain Tesseract when Docling finds much less text than Tesseract does (scanned tables); without Docling, Tesseract alone (table grids are erased first). Phone photos stored sideways (EXIF) are turned upright; a multi-page TIFF is read like a scanned PDF |
 | Word, Excel, PowerPoint, HTML, EPUB | Docling |
 | `.doc .xls .ppt .rtf .odt .ods .odp` | converted by LibreOffice to the modern format, then Docling |
 
@@ -57,7 +57,7 @@ Pick one on the **Settings** tab (the page has presets and a **Test** button), o
 
 | Option | How |
 | --- | --- |
-| Local, nothing leaves the machine | `docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build` starts Ollama with `qwen3-embedding:0.6b` and wires it up |
+| Local, nothing leaves the machine | `docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build` starts Ollama with `qwen3-embedding:0.6b` and wires it up (the first start downloads the Ollama image, about 8 GB, and the model) |
 | Ollama already on this computer | preset "Ollama on this computer" (`http://host.docker.internal:11434/v1`) |
 | A hosted service | any OpenAI-compatible endpoint: OpenAI, OpenRouter, vLLM, ... (you enter the key yourself) |
 
@@ -100,8 +100,10 @@ Tools (read-only; nothing in MCP can change or delete your files):
 
 - The server is bound to `127.0.0.1` by default. To use it from other computers set `DOCSHELF_BIND=0.0.0.0`
   and a strong `DOCSHELF_TOKEN` in a `.env` file next to `docker-compose.yml`, and put it behind HTTPS.
-- Everything needs the access key (browser, REST, MCP). Without `DOCSHELF_TOKEN` a key is generated and shown
-  once to the first browser that opens the page; **Issue a new key** on the Connect tab replaces it.
+- Everything needs the access key (browser, REST, MCP). Without `DOCSHELF_TOKEN` a key is generated, written to the
+  server log (`docker compose logs docshelf`) and shown once to the first browser that opens the page on `localhost`
+  or a local network address (not to another website's page, not under a public domain name); **Issue a new key**
+  on the Connect tab replaces it. On a server that other people can reach, set `DOCSHELF_TOKEN` yourself.
 - The `docling` container is not published to the host: only the server talks to it.
 - API keys of model providers are stored in `settings.json` inside the volume (mode 0600) and are never sent
   back to the browser. Values given through the environment win over the page and are not written to disk.

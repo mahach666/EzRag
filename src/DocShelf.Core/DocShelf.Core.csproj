@@ -13,5 +13,6 @@
     <PackageReference Include="PDFtoImage" Version="6.0.0" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="ACadSharp" Version="3.8.67" />
+    <PackageReference Include="BitMiracle.LibTiff.NET" Version="2.4.649" />
   </ItemGroup>
 </Project>

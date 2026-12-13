@@ -18,6 +18,30 @@ public class ChunkerTests
     }
 
     [Fact]
+    public void A_heading_with_nothing_under_it_is_still_searchable()
+    {
+        // "Разрез А-А" is a caption of a drawing page: no text follows before the next heading of its rank, or the end
+        var chunks = Chunker.Build([H("Альбом", 1), H("Разрез А-А", 2), H("Разрез Б-Б", 2), T("Отметка +3,600."), H("Узел 5", 2)]);
+        Assert.Equal(3, chunks.Count);
+        Assert.Equal("Разрез А-А", chunks[0].Text);
+        Assert.Equal("Альбом", chunks[0].Heading);
+        Assert.Equal("Отметка +3,600.", chunks[1].Text);
+        Assert.Equal("Альбом › Разрез Б-Б", chunks[1].Heading);
+        Assert.Equal("Узел 5", chunks[2].Text);
+        Assert.Equal("Альбом", chunks[2].Heading);
+    }
+
+    [Fact]
+    public void A_heading_followed_by_a_deeper_heading_or_content_does_not_get_a_chunk_of_its_own()
+    {
+        var chunks = Chunker.Build([H("Глава", 1), H("Раздел", 2), T("Текст раздела."), H("Другая глава", 1), Block.Of(BlockType.Table, "|a|\n|---|\n|1|")]);
+        Assert.Equal(2, chunks.Count);
+        Assert.Equal("Глава › Раздел", chunks[0].Heading);
+        Assert.Equal("table", chunks[1].Kind);
+        Assert.Equal("Другая глава", chunks[1].Heading);
+    }
+
+    [Fact]
     public void Short_paragraphs_are_merged_and_remember_their_pages()
     {
         var chunks = Chunker.Build([T("Первый абзац.", 1), T("Второй абзац.", 2), T("Третий абзац.", 2)]);

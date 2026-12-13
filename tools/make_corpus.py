@@ -578,6 +578,16 @@ def write_pdf_drawing(path: Path) -> None:
     c.save()
 
 
+def write_scan_variants(out: Path, scans: list[Image.Image], photo: Image.Image) -> None:
+    """A two-page fax TIFF (CCITT G4, bilevel) and a phone photo stored sideways with the EXIF rotation flag."""
+    bw = [s.convert("L").point(lambda v: 255 if v > 150 else 0).convert("1") for s in scans]
+    bw[0].save(out / "images/fax_2pages.tif", save_all=True, append_images=bw[1:], compression="group4", dpi=(200, 200))
+    sideways = photo.rotate(90, expand=True)  # stored rotated 90 degrees counter-clockwise ...
+    exif = Image.Exif()
+    exif[0x0112] = 6  # ... and flagged "rotate 90 degrees clockwise to display"
+    sideways.save(out / "images/photo_rotated.jpg", "JPEG", quality=62, exif=exif)
+
+
 def write_dxf_plan(path: Path) -> None:
     import ezdxf
 
@@ -752,6 +762,7 @@ def main() -> None:
     section_png().save(out / "images/section_a_a.png", optimize=True)
     profile_table_png().save(out / "images/scan_table.png", optimize=True)
     site_photo_jpg().save(out / "images/site_photo.jpg", "JPEG", quality=80)
+    write_scan_variants(out, scans, photo)
 
     # office
     node_png = out / "images/section_a_a.png"
@@ -838,6 +849,17 @@ def write_manifest(out: Path, legacy_ok: list[str]) -> None:
             "ocr_truth": " ".join(PHOTO_LINES),
             "min_recall": 0.8,
         },
+        "images/fax_2pages.tif": {
+            "needs": ["ocr"],
+            "ocr_truth": ocr_scan,
+            "min_recall": 0.8,
+            "pages": 2,
+        },
+        "images/photo_rotated.jpg": {
+            "needs": ["ocr"],
+            "ocr_truth": " ".join(PHOTO_LINES),
+            "min_recall": 0.75,
+        },
         "images/stamp_titleblock.png": {
             "needs": ["ocr"],
             "ocr_truth": " ".join(f"{k} {v}" for k, v in TITLEBLOCK),
@@ -856,7 +878,7 @@ def write_manifest(out: Path, legacy_ok: list[str]) -> None:
         },
         "images/site_photo.jpg": {"needs": ["vision"], "picture_only": True},
         "drawings/plan_floor1.dxf": {
-            "must": ["101 Холл", "102 Кабинет", "Экспликация помещений", "21-ПЗ-АР", "Жилой дом № 5"]
+            "must": ["101 Холл", "102 Кабинет", "Экспликация помещений", "21-ПЗ-АР", "Жилой дом № 5", "12000"]
         },
         "drawings/detail_k1.dxf": {"must": ["Узел К-1", "Анкерные болты М24", "Сталь С345"]},
     }

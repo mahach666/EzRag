@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # DocShelf server (.NET): web page, REST API and MCP endpoint.
-# Inside: Tesseract with Russian (text recognition of scans) and LibreOffice (old .doc/.xls/.ppt files and drawings).
+# Inside: Tesseract with Russian (text recognition of scans) and LibreOffice (old .doc/.xls/.ppt files).
 # Docling, which reads PDFs, Office files, HTML and scans with layout analysis, runs as a second container,
 # see docker/docling/Dockerfile and docker-compose.yml.
 

@@ -114,14 +114,18 @@ public sealed class ExtractorHub
     private async Task<ParsedDocument> ImageAsync(string path, string outDir, ExtractOptions opts, CancellationToken ct)
     {
         byte[] jpeg;
+        bool normalised;
         try
         {
-            using var opaque = ImageTools.DecodeOpaque(File.ReadAllBytes(path));
+            var data = await File.ReadAllBytesAsync(path, ct);
+            if (ImageTools.IsTiff(data) && ImageTools.TiffPageCount(data) > 1) return await ScannedTiffAsync(data, outDir, opts, ct);
+            normalised = ImageTools.NeedsNormalising(data);
+            using var opaque = ImageTools.DecodeOpaque(data);
             using var scaled = ImageTools.Resize(opaque, 4000);
             jpeg = ImageTools.EncodeJpeg(scaled, 90);
             await File.WriteAllBytesAsync(Path.Combine(outDir, "original.jpg"), jpeg, ct);
         }
-        catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException)
+        catch (Exception e) when (e is not (ExtractorException or UnsupportedException or OperationCanceledException or OutOfMemoryException))
         {
             throw new ExtractorException($"The image cannot be opened: {e.Message}");
         }
@@ -131,15 +135,37 @@ public sealed class ExtractorHub
         var parser = "image";
         var ocrWanted = !string.Equals(opts.OcrEngine, "off", StringComparison.OrdinalIgnoreCase);
         var done = false;
+        string? tesseractText = null;
         if (ocrWanted && await DoclingAvailableAsync(ct))
         {
             try
             {
-                var parsed = await DoclingExtractAsync(path, outDir, opts, ct);
+                // a rotated phone photo or a TIFF goes to Docling as the upright JPEG we made, not as the file as stored
+                var source = normalised ? Path.Combine(outDir, "original.jpg") : path;
+                var parsed = await DoclingExtractAsync(source, outDir, opts, ct);
                 blocks.AddRange(parsed.Blocks.Where(b => b.Type != BlockType.Figure));
                 warnings.AddRange(parsed.Warnings);
                 parser = "docling";
                 done = true;
+                // Docling's layout models sometimes drop a whole table of a scan; plain Tesseract reads it row by row
+                if (Tesseract.Available)
+                {
+                    try
+                    {
+                        tesseractText = await Tesseract.RecognizeAsync(jpeg, opts.OcrLanguages, ct);
+                        var doclingChars = blocks.Sum(b => b.Text.Count(char.IsLetterOrDigit));
+                        var tesseractChars = tesseractText.Count(char.IsLetterOrDigit);
+                        if (tesseractChars >= 40 && doclingChars * 1.5 < tesseractChars)
+                        {
+                            blocks.AddRange(PlainExtractor.PlainBlocks(tesseractText));
+                            warnings.Add(Warning.Of("ocr_supplemented", "The layout analysis found little text on this picture; the text read by plain Tesseract was added."));
+                        }
+                    }
+                    catch (ExtractorException)
+                    {
+                        // the supplement is optional
+                    }
+                }
             }
             catch (ExtractorException e)
             {
@@ -164,6 +190,27 @@ public sealed class ExtractorHub
         if (!done && ocrWanted && warnings.Count == 0) warnings.Add(Warning.Of("ocr_missing", "Text recognition (OCR) is not available."));
         blocks.Add(new Block { Type = BlockType.Figure, Page = 1, Image = "original.jpg", Meta = { ["whole_image"] = "true" } });
         return new ParsedDocument { Blocks = blocks, Parser = parser, Pages = 1, Warnings = warnings };
+    }
+
+    /// <summary>A multi-page TIFF (fax, archive scans) is turned into a PDF of page pictures and read like a scanned PDF.</summary>
+    private async Task<ParsedDocument> ScannedTiffAsync(byte[] data, string outDir, ExtractOptions opts, CancellationToken ct)
+    {
+        var work = Path.Combine(Path.GetTempPath(), "docshelf-tiff-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            var pdf = Path.Combine(work, "pages.pdf");
+            var total = ImageTools.TiffPageCount(data);
+            var pages = await Task.Run(() => ImageTools.TiffToPdf(data, pdf), ct);
+            var parsed = await PdfAsync(pdf, outDir, opts, ct);
+            parsed.Warnings.Add(Warning.Of("tiff_pages", $"Multi-page TIFF: {pages} pages read as a scanned document.", ("n", pages.ToString())));
+            if (pages < total) parsed.Warnings.Add(Warning.Of("tiff_truncated", $"Only the first {pages} of {total} pages were read.", ("n", pages.ToString()), ("total", total.ToString())));
+            return parsed;
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
     }
 
     private static string Clip(string s) => s.Length > 200 ? s[..200] : s;

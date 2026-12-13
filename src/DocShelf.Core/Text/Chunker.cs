@@ -106,6 +106,9 @@ public static partial class Chunker
         var stack = new List<(int Level, string Text)>();
         var buf = new List<string>();
         var bufPages = new List<int>();
+        // a heading with nothing under it before the next heading of its own rank (or the end) would vanish:
+        // it only lives in the breadcrumb of the chunks below it, so give it a chunk of its own
+        (int Level, string Text, int Page)? bare = null;
 
         string HeadingPath() => string.Join(" › ", stack.Select(h => h.Text));
 
@@ -115,6 +118,7 @@ public static partial class Chunker
             var text = string.Join("\n\n", buf).Trim();
             if (text.Length > 0)
             {
+                bare = null;
                 foreach (var piece in SplitLong(text, MaxChars))
                 {
                     chunks.Add(new NewChunk
@@ -129,6 +133,14 @@ public static partial class Chunker
             bufPages = [];
         }
 
+        void EmitBare((int Level, string Text, int Page) h)
+        {
+            // the breadcrumb of a bare heading is the path above it, the heading itself is the text
+            var above = string.Join(" › ", stack.Where(x => x.Level < h.Level).Select(x => x.Text));
+            chunks.Add(new NewChunk { Kind = "text", Text = h.Text, Heading = above, PageFrom = h.Page > 0 ? h.Page : null, PageTo = h.Page > 0 ? h.Page : null });
+            bare = null;
+        }
+
         foreach (var b in blocks)
         {
             switch (b.Type)
@@ -137,8 +149,13 @@ public static partial class Chunker
                 {
                     Flush();
                     var level = Math.Max(1, b.Level);
+                    if (bare is { } lone && lone.Level >= level) EmitBare(lone);
                     while (stack.Count > 0 && stack[^1].Level >= level) stack.RemoveAt(stack.Count - 1);
-                    if (b.Text.Trim().Length > 0) stack.Add((level, b.Text.Trim()));
+                    if (b.Text.Trim().Length > 0)
+                    {
+                        stack.Add((level, b.Text.Trim()));
+                        bare = (level, b.Text.Trim(), b.Page ?? 0);
+                    }
                     break;
                 }
                 case BlockType.Text:
@@ -153,6 +170,7 @@ public static partial class Chunker
                 case BlockType.Table:
                 {
                     Flush();
+                    bare = null;
                     b.Meta.TryGetValue("caption", out var caption);
                     foreach (var part in SplitTable(b.Text, TableMaxChars))
                     {
@@ -164,6 +182,7 @@ public static partial class Chunker
                 case BlockType.Code:
                 {
                     Flush();
+                    bare = null;
                     var offset = b.Meta.TryGetValue("line_offset", out var lo) && int.TryParse(lo, out var n) ? n : 0;
                     foreach (var (part, line) in SplitCode(b.Text))
                     {
@@ -177,6 +196,7 @@ public static partial class Chunker
                     Flush();
                     var text = b.Text.Trim();
                     if (text.Length == 0) break; // nothing to search by
+                    bare = null;
                     chunks.Add(new NewChunk
                     {
                         Kind = b.Type == BlockType.Figure ? "figure" : "page", Text = text, Heading = HeadingPath(),
@@ -187,6 +207,7 @@ public static partial class Chunker
             }
         }
         Flush();
+        if (bare is { } last) EmitBare(last);
         foreach (var c in chunks) c.Meta.TryAdd("title", title);
         return chunks;
     }
