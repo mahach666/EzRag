@@ -17,6 +17,11 @@ FIGURE = "figure"  # a picture / drawing / diagram; `image` is a path relative t
 PAGE_IMAGE = "page_image"  # a whole page that has no readable text (scan): `image` holds its render
 
 
+def warn(code: str, text: str, **args) -> dict:
+    """A note shown next to a file. ``code`` lets the web UI show it in the user's language."""
+    return {"code": code, "text": text, "args": args}
+
+
 @dataclass
 class Block:
     type: str
@@ -32,7 +37,7 @@ class ParsedDocument:
     blocks: list[Block]
     parser: str
     pages: int = 0
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -44,7 +49,7 @@ class ParsedDocument:
             blocks=[Block(**b) for b in data["blocks"]],
             parser=data["parser"],
             pages=data.get("pages", 0),
-            warnings=data.get("warnings", []),
+            warnings=[w if isinstance(w, dict) else warn("", str(w)) for w in data.get("warnings", [])],
         )
 
 
@@ -73,20 +78,93 @@ class Extractor(Protocol):
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 PLAIN_EXTS = {".txt", ".log", ".md", ".markdown", ".rst", ".csv", ".tsv"}
 CODE_EXTS = {
-    ".py", ".cs", ".csproj", ".sln", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".java", ".kt", ".go", ".rs",
-    ".c", ".h", ".cpp", ".hpp", ".cc", ".sql", ".sh", ".bash", ".ps1", ".bat", ".cmd", ".json", ".jsonl",
-    ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".xml", ".xaml", ".config", ".props", ".targets",
-    ".css", ".scss", ".lua", ".php", ".rb", ".swift", ".dart", ".vb", ".bas", ".pas", ".dpr", ".r", ".m",
-    ".gradle", ".cmake", ".dockerfile", ".proto", ".graphql", ".razor", ".cshtml", ".vue", ".svelte",
+    ".py",
+    ".cs",
+    ".csproj",
+    ".sln",
+    ".js",
+    ".mjs",
+    ".ts",
+    ".tsx",
+    ".jsx",
+    ".java",
+    ".kt",
+    ".go",
+    ".rs",
+    ".c",
+    ".h",
+    ".cpp",
+    ".hpp",
+    ".cc",
+    ".sql",
+    ".sh",
+    ".bash",
+    ".ps1",
+    ".bat",
+    ".cmd",
+    ".json",
+    ".jsonl",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".conf",
+    ".xml",
+    ".xaml",
+    ".config",
+    ".props",
+    ".targets",
+    ".css",
+    ".scss",
+    ".lua",
+    ".php",
+    ".rb",
+    ".swift",
+    ".dart",
+    ".vb",
+    ".bas",
+    ".pas",
+    ".dpr",
+    ".r",
+    ".m",
+    ".gradle",
+    ".cmake",
+    ".dockerfile",
+    ".proto",
+    ".graphql",
+    ".razor",
+    ".cshtml",
+    ".vue",
+    ".svelte",
 }
 DOCLING_EXTS = {
-    ".pdf", ".docx", ".pptx", ".xlsx", ".html", ".htm", ".xhtml", ".epub", ".adoc", ".asciidoc",
-    ".tex", ".latex", ".vtt",
+    ".pdf",
+    ".docx",
+    ".pptx",
+    ".xlsx",
+    ".html",
+    ".htm",
+    ".xhtml",
+    ".epub",
+    ".adoc",
+    ".asciidoc",
+    ".tex",
+    ".latex",
+    ".vtt",
 } | IMAGE_EXTS
 LEGACY_OFFICE = {
-    ".doc": "docx", ".dot": "docx", ".rtf": "docx", ".odt": "docx", ".wpd": "docx",
-    ".xls": "xlsx", ".xlsm": "xlsx", ".ods": "xlsx",
-    ".ppt": "pptx", ".pps": "pptx", ".odp": "pptx",
+    ".doc": "docx",
+    ".dot": "docx",
+    ".rtf": "docx",
+    ".odt": "docx",
+    ".wpd": "docx",
+    ".xls": "xlsx",
+    ".xlsm": "xlsx",
+    ".ods": "xlsx",
+    ".ppt": "pptx",
+    ".pps": "pptx",
+    ".odp": "pptx",
 }
 DRAWING_EXTS = {".dxf", ".dwg"}
 

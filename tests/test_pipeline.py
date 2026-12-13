@@ -2,13 +2,21 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import file_by_name, index_all, upload
 import samples
+from conftest import file_by_name, index_all, upload
 
 
 def test_text_markdown_csv_and_code_are_found(client, tmp_path):
-    upload(client, "заметка.txt", "Совещание по ГОСТ 21.101-2020 назначено на пятницу.\n\nВторой абзац про лифты.".encode())
-    upload(client, "readme.md", "# Установка\n\nЗапустите docker compose up.\n\n## Настройка\n\nУкажите ключ.".encode())
+    upload(
+        client,
+        "заметка.txt",
+        "Совещание по ГОСТ 21.101-2020 назначено на пятницу.\n\nВторой абзац про лифты.".encode(),
+    )
+    upload(
+        client,
+        "readme.md",
+        "# Установка\n\nЗапустите docker compose up.\n\n## Настройка\n\nУкажите ключ.".encode(),
+    )
     upload(client, "данные.csv", "Материал;Цена\nБетон;5400\nСталь;82000\n".encode("cp1251"))
     upload(client, "src/Calc.cs", b"public class Calc { public int Add(int a, int b) => a + b; }\n")
     st = index_all(client)
@@ -36,7 +44,9 @@ def test_upload_replace_delete_and_pending_counter(client):
     index_all(client)
     hits = client.post("/api/search", json={"query": "pears"}).json()["hits"]
     assert hits and "second version" in hits[0]["text"]
-    assert all("apples" not in h["text"] for h in client.post("/api/search", json={"query": "apples"}).json()["hits"])
+    assert all(
+        "apples" not in h["text"] for h in client.post("/api/search", json={"query": "apples"}).json()["hits"]
+    )
     assert client.delete(f"/api/files/{res['id']}").status_code == 404  # replaced file got a new id
     fid = file_by_name(client, "a.txt")["id"]
     assert client.delete(f"/api/files/{fid}").status_code == 200
@@ -72,7 +82,9 @@ def test_scanned_pdf_pages_go_to_vision(client, tmp_path):
     f = file_by_name(client, "scan.pdf")
     assert f["status"] == "indexed", f
     assert f["pages"] == 3
-    page_hits = client.post("/api/search", json={"query": "тестовое описание page", "kind": "page"}).json()["hits"]
+    page_hits = client.post("/api/search", json={"query": "тестовое описание page", "kind": "page"}).json()[
+        "hits"
+    ]
     assert len(page_hits) == 2
     assert {h["page_from"] for h in page_hits} == {2, 3}
     assert client.get(f"/api/files/{f['id']}/page/1").status_code == 200
@@ -99,9 +111,12 @@ def test_no_embeddings_means_keyword_search_still_works(core, client):
     index_all(client)
     st = client.get("/api/status").json()
     assert st["semantic"] is False
-    assert "огнезащит" in client.post("/api/search", json={"query": "огнезащита"}).json()["hits"][0]["text"].lower()
+    assert (
+        "огнезащит"
+        in client.post("/api/search", json={"query": "огнезащита"}).json()["hits"][0]["text"].lower()
+    )
     f = file_by_name(client, "x.txt")
-    assert any("Semantic search is off" in w for w in f["warnings"])
+    assert any(w["code"] == "no_embeddings" for w in f["warnings"])
 
 
 def test_changing_the_embedding_model_reembeds_on_next_index(core, client):
@@ -146,8 +161,12 @@ def test_legacy_doc_is_converted_and_read(client, tmp_path):
 
     docx = tmp_path / "in.docx"
     samples.make_docx(docx)
-    subprocess.run(["soffice", "--headless", "--convert-to", "doc", "--outdir", str(tmp_path), str(docx)],
-                   check=True, capture_output=True, timeout=180)
+    subprocess.run(
+        ["soffice", "--headless", "--convert-to", "doc", "--outdir", str(tmp_path), str(docx)],
+        check=True,
+        capture_output=True,
+        timeout=180,
+    )
     upload(client, "старый.doc", (tmp_path / "in.doc").read_bytes())
     index_all(client)
     f = file_by_name(client, "старый.doc")
@@ -174,7 +193,9 @@ def test_office_formats_via_docling(client, tmp_path):
     assert r and r[0]["file"] == "t.docx"
     tbl = client.post("/api/search", json={"query": "Плотность стали", "kind": "table"}).json()["hits"]
     assert tbl and tbl[0]["file"] == "t.xlsx" and "7850" in tbl[0]["text"]
-    pic = client.post("/api/search", json={"query": "схема узла", "kind": "figure", "file": "t.docx"}).json()["hits"]
+    pic = client.post("/api/search", json={"query": "схема узла", "kind": "figure", "file": "t.docx"}).json()[
+        "hits"
+    ]
     assert pic and pic[0]["has_image"]
     slide = client.post("/api/search", json={"query": "пилотный запуск модуля"}).json()["hits"]
     assert slide and slide[0]["file"] == "t.pptx"

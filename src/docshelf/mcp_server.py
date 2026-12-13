@@ -45,7 +45,9 @@ def build_mcp(core: Core) -> MCPServer:
         for i, h in enumerate(hits, 1):
             where = h.file
             if h.page_from:
-                where += f", p. {h.page_from}" + (f"-{h.page_to}" if h.page_to and h.page_to != h.page_from else "")
+                where += f", p. {h.page_from}" + (
+                    f"-{h.page_to}" if h.page_to and h.page_to != h.page_from else ""
+                )
             head = f" · {h.heading}" if h.heading else ""
             img = f" · picture available: get_image(chunk_id={h.chunk_id})" if h.image else ""
             out.append(f"[{i}] {where}{head} · {h.kind} · chunk {h.chunk_id}{img}")
@@ -65,7 +67,9 @@ def build_mcp(core: Core) -> MCPServer:
         """
         row = core.db.get_file_by_name(file)
         if row is None:
-            like = core.db.query("SELECT * FROM files WHERE name LIKE ? ORDER BY name LIMIT 5", (f"%{file}%",))
+            like = core.db.query(
+                "SELECT * FROM files WHERE name LIKE ? ORDER BY name LIMIT 5", (f"%{file}%",)
+            )
             if len(like) == 1:
                 row = like[0]
             elif like:
@@ -76,7 +80,11 @@ def build_mcp(core: Core) -> MCPServer:
             raise ValueError(f"The file is not indexed yet (status: {row['status']}).")
         chunks = core.db.file_chunks(row["id"])
         if page is not None:
-            chunks = [c for c in chunks if c["page_from"] is not None and c["page_from"] <= page <= (c["page_to"] or c["page_from"])]
+            chunks = [
+                c
+                for c in chunks
+                if c["page_from"] is not None and c["page_from"] <= page <= (c["page_to"] or c["page_from"])
+            ]
         parts = []
         for c in chunks:
             label = f"[{c['kind']}" + (f", p. {c['page_from']}" if c["page_from"] else "") + "]"
@@ -121,7 +129,9 @@ def build_mcp(core: Core) -> MCPServer:
         elif file and page:
             row = core.db.get_file_by_name(file)
             if row is None:
-                like = core.db.query("SELECT * FROM files WHERE name LIKE ? ORDER BY name LIMIT 2", (f"%{file}%",))
+                like = core.db.query(
+                    "SELECT * FROM files WHERE name LIKE ? ORDER BY name LIMIT 2", (f"%{file}%",)
+                )
                 row = like[0] if len(like) == 1 else None
             if row is None:
                 raise ValueError(f"No single file matches: {file}")

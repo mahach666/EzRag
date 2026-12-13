@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
-from .base import HEADING, PAGE_IMAGE, TEXT, Block, ExtractOptions, ExtractorError, ParsedDocument
+from .base import HEADING, PAGE_IMAGE, TEXT, Block, ExtractOptions, ExtractorError, ParsedDocument, warn
 
 POOR_PAGE_CHARS = 30
 
@@ -81,8 +81,10 @@ class SimplePdfExtractor:
             pdf.close()
         if not blocks:
             raise ExtractorError("The PDF has no pages.")
-        warn = ["Read with the simple text layer reader (no layout analysis, tables or OCR)."]
-        return ParsedDocument(blocks=blocks, parser=self.name, pages=pages, warnings=warn)
+        notes = [
+            warn("simple_pdf", "Read with the simple text layer reader (no layout analysis, tables or OCR).")
+        ]
+        return ParsedDocument(blocks=blocks, parser=self.name, pages=pages, warnings=notes)
 
 
 __all__ = ["SimplePdfExtractor", "render_page", "page_count", "page_text_lengths", "HEADING"]

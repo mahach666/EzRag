@@ -177,7 +177,9 @@ class Database:
                     )
         self.version += 1
 
-    def finish_file(self, file_id: int, *, parser: str, pages: int, chunks: int, figures: int, warnings: list[str]) -> None:
+    def finish_file(
+        self, file_id: int, *, parser: str, pages: int, chunks: int, figures: int, warnings: list[dict]
+    ) -> None:
         self.run(
             "UPDATE files SET status='indexed', stage='', error='', parser=?, pages=?, chunk_count=?,"
             " figure_count=?, warnings=?, indexed_at=? WHERE id=?",

@@ -37,7 +37,13 @@ def create_app(core: Core | None = None) -> FastAPI:
             yield
         core.close()
 
-    app = FastAPI(title="DocShelf", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(
+        title="DocShelf",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+    )
     app.state.core = core
     app.add_middleware(
         CORSMiddleware,
@@ -102,7 +108,9 @@ def create_app(core: Core | None = None) -> FastAPI:
             name = paths[i] if i < len(paths) and paths[i] else (f.filename or "")
             try:
                 fid, replaced = core.save_upload(name, f.file, MAX_UPLOAD_MB * 1024 * 1024)
-                results.append({"ok": True, "id": fid, "name": core.db.get_file(fid)["name"], "replaced": replaced})
+                results.append(
+                    {"ok": True, "id": fid, "name": core.db.get_file(fid)["name"], "replaced": replaced}
+                )
             except UploadError as e:
                 results.append({"ok": False, "name": name, "error": str(e)})
         return {"results": results, "pending": len(core.pending_ids())}
@@ -200,7 +208,10 @@ def create_app(core: Core | None = None) -> FastAPI:
             raise HTTPException(400, "Empty query")
         try:
             hits = core.search.search(
-                query, limit=int(body.get("limit", 8)), file=body.get("file") or None, kind=body.get("kind") or None
+                query,
+                limit=int(body.get("limit", 8)),
+                file=body.get("file") or None,
+                kind=body.get("kind") or None,
             )
         except ModelError as e:
             raise HTTPException(502, str(e)) from e

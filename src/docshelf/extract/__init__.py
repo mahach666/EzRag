@@ -20,6 +20,7 @@ from .base import (
     ExtractorError,
     ParsedDocument,
     Unsupported,
+    warn,
 )
 from .docling_client import DoclingExtractor, docling_installed
 from .dxf import DxfExtractor, find_dwg_converter
@@ -49,14 +50,18 @@ class ExtractorHub:
     def close(self) -> None:
         self.docling.close()
 
-    def extract(self, path: Path, out_dir: Path, opts: ExtractOptions, name: str | None = None) -> ParsedDocument:
+    def extract(
+        self, path: Path, out_dir: Path, opts: ExtractOptions, name: str | None = None
+    ) -> ParsedDocument:
         ext = (Path(name).suffix if name else path.suffix).lower()
         out_dir.mkdir(parents=True, exist_ok=True)
 
         if ext in LEGACY_OFFICE:
             converted = convert_legacy(path, out_dir / "_converted")
             parsed = self.docling.extract(converted, out_dir, opts)
-            parsed.warnings.append(f"Converted from {ext} with LibreOffice.")
+            parsed.warnings.append(
+                warn("legacy_converted", f"Converted from {ext} with LibreOffice.", ext=ext)
+            )
             return parsed
         if ext in IMAGE_EXTS:
             return self._image(path, out_dir, opts)
@@ -77,7 +82,13 @@ class ExtractorHub:
                 return self.docling.extract(path, out_dir, opts)
             except ExtractorError as e:
                 fallback = self.simple_pdf.extract(path, out_dir, opts)
-                fallback.warnings.append(f"Full document analysis failed ({e}); fell back to the text layer.")
+                fallback.warnings.append(
+                    warn(
+                        "docling_failed",
+                        f"Full document analysis failed ({e}); fell back to the text layer.",
+                        e=str(e)[:200],
+                    )
+                )
                 return fallback
         return self.simple_pdf.extract(path, out_dir, opts)
 
@@ -99,7 +110,7 @@ class ExtractorHub:
             raise ExtractorError(f"The image cannot be opened: {e}") from e
 
         blocks: list[Block] = []
-        warnings: list[str] = []
+        warnings: list[dict] = []
         parser = "image"
         if docling_installed():
             try:
@@ -108,8 +119,8 @@ class ExtractorHub:
                 parser = "docling"
                 warnings.extend(parsed.warnings)
             except ExtractorError as e:
-                warnings.append(f"Text recognition failed: {e}")
+                warnings.append(warn("ocr_failed", f"Text recognition failed: {e}", e=str(e)[:200]))
         else:
-            warnings.append("Text recognition (OCR) is not available.")
+            warnings.append(warn("ocr_missing", "Text recognition (OCR) is not available."))
         blocks.append(Block(FIGURE, "", page=1, image="original.jpg", meta={"whole_image": True}))
         return ParsedDocument(blocks=blocks, parser=parser, pages=1, warnings=warnings)

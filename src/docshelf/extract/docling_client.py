@@ -58,7 +58,9 @@ class DoclingExtractor:
     # -- API ------------------------------------------------------------------
     def extract(self, path: Path, out_dir: Path, opts: ExtractOptions) -> ParsedDocument:
         if not docling_installed():
-            raise Unsupported("Docling is not installed. Use the Docker image or `pip install docshelf[docling]`.")
+            raise Unsupported(
+                "Docling is not installed. Use the Docker image or `pip install docshelf[docling]`."
+            )
         with self._lock:
             if self._proc is None or self._proc.poll() is not None:
                 self._start()
@@ -82,7 +84,9 @@ class DoclingExtractor:
                 line = self._lines.get(timeout=opts.timeout)
             except queue.Empty:
                 self._kill()
-                raise ExtractorError(f"Reading took longer than {opts.timeout // 60} minutes and was stopped.") from None
+                raise ExtractorError(
+                    f"Reading took longer than {opts.timeout // 60} minutes and was stopped."
+                ) from None
             if line is None:
                 self._kill()
                 raise ExtractorError("Document reader stopped unexpectedly (probably out of memory).")

@@ -24,10 +24,30 @@ MAX_TEXT_BYTES = 64 * 1024 * 1024
 MAX_CSV_ROWS = 200_000
 
 LANGUAGES = {
-    ".py": "python", ".cs": "csharp", ".js": "javascript", ".ts": "typescript", ".java": "java",
-    ".go": "go", ".rs": "rust", ".cpp": "cpp", ".c": "c", ".h": "c", ".sql": "sql", ".sh": "bash",
-    ".ps1": "powershell", ".xml": "xml", ".xaml": "xaml", ".json": "json", ".yaml": "yaml", ".yml": "yaml",
-    ".vb": "vb", ".pas": "pascal", ".php": "php", ".rb": "ruby", ".kt": "kotlin", ".swift": "swift",
+    ".py": "python",
+    ".cs": "csharp",
+    ".js": "javascript",
+    ".ts": "typescript",
+    ".java": "java",
+    ".go": "go",
+    ".rs": "rust",
+    ".cpp": "cpp",
+    ".c": "c",
+    ".h": "c",
+    ".sql": "sql",
+    ".sh": "bash",
+    ".ps1": "powershell",
+    ".xml": "xml",
+    ".xaml": "xaml",
+    ".json": "json",
+    ".yaml": "yaml",
+    ".yml": "yaml",
+    ".vb": "vb",
+    ".pas": "pascal",
+    ".php": "php",
+    ".rb": "ruby",
+    ".kt": "kotlin",
+    ".swift": "swift",
 }
 
 
@@ -105,7 +125,11 @@ def _markdown_blocks(text: str) -> list[Block]:
             blocks.append(Block(HEADING, h.group(2), level=len(h.group(1))))
             i += 1
             continue
-        if line.lstrip().startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", lines[i + 1]):
+        if (
+            line.lstrip().startswith("|")
+            and i + 1 < len(lines)
+            and re.match(r"^\s*\|?[\s:\-|]+\|?\s*$", lines[i + 1])
+        ):
             flush()
             tbl = []
             while i < len(lines) and lines[i].lstrip().startswith("|"):

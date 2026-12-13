@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .base import FIGURE, TEXT, Block, ExtractOptions, ExtractorError, ParsedDocument, Unsupported
+from .base import FIGURE, TEXT, Block, ExtractOptions, ExtractorError, ParsedDocument, Unsupported, warn
 
 MAX_ENTITIES_FOR_RENDER = 150_000
 TEXT_TYPES = ("TEXT", "MTEXT", "ATTRIB", "ATTDEF", "DIMENSION", "MLEADER", "INSERT")
@@ -36,7 +36,9 @@ def _dwg_to_dxf(path: Path, work: Path) -> Path:
         )
     target = work / (path.stem + ".dxf")
     try:
-        subprocess.run([*conv, "-y", "-o", str(target), str(path)], check=True, capture_output=True, timeout=300)
+        subprocess.run(
+            [*conv, "-y", "-o", str(target), str(path)], check=True, capture_output=True, timeout=300
+        )
     except (subprocess.SubprocessError, OSError) as e:
         raise ExtractorError(f"DWG conversion failed: {e}") from e
     if not target.exists():
@@ -115,7 +117,9 @@ def render_png(doc, target: Path, dpi: int = 130) -> None:
     w, h = ext.size.x or 1.0, ext.size.y or 1.0
     ratio = w / h
     long_side = 14.0
-    size = (long_side, max(2.0, long_side / ratio)) if ratio >= 1 else (max(2.0, long_side * ratio), long_side)
+    size = (
+        (long_side, max(2.0, long_side / ratio)) if ratio >= 1 else (max(2.0, long_side * ratio), long_side)
+    )
     qsave(msp, target, bg="#FFFFFF", fg="#000000", dpi=dpi, size_inches=size)
 
 
@@ -138,27 +142,37 @@ class DxfExtractor:
                 except Exception as e:  # noqa: BLE001
                     raise ExtractorError(f"DXF cannot be read: {e}") from e
 
-            warnings: list[str] = []
+            warnings: list[dict] = []
             blocks: list[Block] = []
             lines = read_texts(doc)
             if lines:
                 blocks.append(Block(TEXT, "\n".join(lines)))
             else:
-                warnings.append("No text found in the drawing.")
+                warnings.append(warn("dxf_no_text", "No text found in the drawing."))
             layers = sorted({la.dxf.name for la in doc.layers if not la.dxf.name.startswith("*")})
             if layers:
                 blocks.append(Block(TEXT, "Слои чертежа / drawing layers: " + ", ".join(layers[:80])))
 
             count = len(doc.modelspace())
             if count > MAX_ENTITIES_FOR_RENDER:
-                warnings.append(f"The drawing has {count} objects: the picture was not rendered.")
+                warnings.append(
+                    warn(
+                        "dxf_big", f"The drawing has {count} objects: the picture was not rendered.", n=count
+                    )
+                )
             else:
                 target = out_dir / "drawing.png"
                 try:
                     render_png(doc, target)
                     blocks.append(Block(FIGURE, "", image="drawing.png", meta={"drawing": True}))
                 except Exception as e:  # noqa: BLE001
-                    warnings.append(f"The drawing could not be rendered as a picture: {e}")
+                    warnings.append(
+                        warn(
+                            "dxf_render_failed",
+                            f"The drawing could not be rendered as a picture: {e}",
+                            e=str(e)[:200],
+                        )
+                    )
         if not blocks:
             raise ExtractorError("Nothing could be read from the drawing.")
         return ParsedDocument(blocks=blocks, parser="dxf", pages=1, warnings=warnings)

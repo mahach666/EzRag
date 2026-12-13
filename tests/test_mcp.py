@@ -32,7 +32,14 @@ def server(tmp_path):
         }
     )
     pdf = tmp_path / "gost.pdf"
-    samples.make_pdf(pdf, text_pages=["ГОСТ Р 21.101-2020. Основные требования к проектной документации.", "Лист 2. Продолжение основных требований к проектной документации."], scan_pages=1)
+    samples.make_pdf(
+        pdf,
+        text_pages=[
+            "ГОСТ Р 21.101-2020. Основные требования к проектной документации.",
+            "Лист 2. Продолжение основных требований к проектной документации.",
+        ],
+        scan_pages=1,
+    )
     import io
 
     core.save_upload("gost.pdf", io.BytesIO(pdf.read_bytes()), 10**8)
@@ -59,7 +66,11 @@ def run(coro):
 
 def test_mcp_requires_key(server):
     _core, base = server
-    r = httpx2.post(base + "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers={"Accept": "application/json, text/event-stream"})
+    r = httpx2.post(
+        base + "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        headers={"Accept": "application/json, text/event-stream"},
+    )
     assert r.status_code == 401
 
 
@@ -68,7 +79,9 @@ def test_mcp_tools_end_to_end(server):
     key = core.settings.current.access_key
 
     async def scenario():
-        async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {key}"}, timeout=httpx2.Timeout(30, read=60)) as http:
+        async with httpx2.AsyncClient(
+            headers={"Authorization": f"Bearer {key}"}, timeout=httpx2.Timeout(30, read=60)
+        ) as http:
             transport = streamable_http_client(base + "/mcp", http_client=http)
             async with Client(transport) as client:
                 tools = {t.name for t in (await client.list_tools()).tools}

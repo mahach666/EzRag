@@ -164,8 +164,8 @@ def build_chunks(blocks: list[Block], title: str = "") -> list[Chunk]:
         elif b.type in (FIGURE, PAGE_IMAGE):
             flush()
             text = b.text.strip()
-            if not text and b.type == FIGURE and not b.image:
-                continue
+            if not text:
+                continue  # nothing to search by (the picture stays reachable only if it was described)
             kind = "figure" if b.type == FIGURE else "page"
             chunks.append(Chunk(kind, text, heading_path(), b.page, b.page, b.image, dict(b.meta)))
     flush()

@@ -23,7 +23,9 @@ def make_docx(path: Path) -> None:
 
     doc = Document()
     doc.add_heading("Требования к огнестойкости", level=1)
-    doc.add_paragraph("Предел огнестойкости несущих конструкций определяется по ГОСТ 30247.0-94 и СП 2.13130.2020.")
+    doc.add_paragraph(
+        "Предел огнестойкости несущих конструкций определяется по ГОСТ 30247.0-94 и СП 2.13130.2020."
+    )
     doc.add_heading("Таблицы", level=2)
     t = doc.add_table(rows=3, cols=2)
     t.cell(0, 0).text = "Степень огнестойкости"
@@ -64,11 +66,10 @@ def make_pptx(path: Path) -> None:
 def make_pdf(path: Path, text_pages: list[str] | None = None, scan_pages: int = 0) -> None:
     """Text pages written as real text; scan pages are bitmaps only (no text layer)."""
     from reportlab.lib.pagesizes import A4
-    from reportlab.pdfgen import canvas
     from reportlab.lib.utils import ImageReader
-
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen import canvas
 
     font = "Helvetica"
     for candidate in (

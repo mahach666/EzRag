@@ -31,7 +31,9 @@ def _safe_ext(ext: str) -> str:
 def clean_name(raw: str) -> str:
     """Relative path with forward slashes; folder structure of an upload is kept."""
     raw = (raw or "").replace("\\", "/").strip().strip("/")
-    parts = [p for p in PurePosixPath(raw).parts if p not in ("", ".", "..") and not re.fullmatch(r"[A-Za-z]:", p)]
+    parts = [
+        p for p in PurePosixPath(raw).parts if p not in ("", ".", "..") and not re.fullmatch(r"[A-Za-z]:", p)
+    ]
     parts = [_BAD.sub("_", p).strip(" .") for p in parts]
     parts = [p for p in parts if p]
     if not parts:
@@ -65,7 +67,15 @@ class Core:
     # -- model clients (rebuilt when settings change) ---------------------------
     def embedder(self) -> Embedder | None:
         cfg = self.settings.current.embeddings
-        sig = (cfg.enabled, cfg.base_url, cfg.model, cfg.api_key, cfg.dimensions, cfg.query_prefix, cfg.document_prefix)
+        sig = (
+            cfg.enabled,
+            cfg.base_url,
+            cfg.model,
+            cfg.api_key,
+            cfg.dimensions,
+            cfg.query_prefix,
+            cfg.document_prefix,
+        )
         with self._lock:
             if self._embedder is None or self._embedder[0] != sig:
                 self._embedder = (sig, make_embedder(cfg))
@@ -91,7 +101,9 @@ class Core:
         """Store an uploaded file. Returns (file_id, replaced_existing)."""
         name = clean_name(name)
         ext = PurePosixPath(name).suffix.lower()
-        tmp = self.files_dir / f".upload-{threading.get_ident()}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
+        tmp = (
+            self.files_dir / f".upload-{threading.get_ident()}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
+        )
         digest = hashlib.sha256()
         size = 0
         with tmp.open("wb") as out:

@@ -57,7 +57,11 @@ class FakeEmbedder:
         return v
 
     def embed_documents(self, texts: list[str]) -> np.ndarray:
-        return _normalize(np.stack([self._one(t) for t in texts])) if texts else np.zeros((0, self.dim), np.float32)
+        return (
+            _normalize(np.stack([self._one(t) for t in texts]))
+            if texts
+            else np.zeros((0, self.dim), np.float32)
+        )
 
     def embed_query(self, text: str) -> np.ndarray:
         return self.embed_documents([text])[0]
@@ -258,4 +262,3 @@ def _short_error(what: str, r: httpx.Response) -> str:
     except ValueError:
         detail = r.text
     return f"{what} endpoint answered {r.status_code}: {str(detail)[:300]}"
-

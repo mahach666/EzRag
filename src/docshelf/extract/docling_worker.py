@@ -27,7 +27,9 @@ def _ocr_options(engine: str, languages: str, force: bool):
     if engine == "auto":
         engine = "tesseract" if shutil.which("tesseract") else "rapidocr"
     if engine == "tesseract":
-        return po.TesseractCliOcrOptions(lang=langs or ["rus", "eng"], mode=mode, replace_broken_text_layer=True)
+        return po.TesseractCliOcrOptions(
+            lang=langs or ["rus", "eng"], mode=mode, replace_broken_text_layer=True
+        )
     iso = {"rus": "iso:ru", "eng": "iso:en", "ru": "iso:ru", "en": "iso:en"}
     mapped = [iso.get(x, x) for x in langs] or ["iso:ru", "iso:en"]
     if engine == "easyocr":
@@ -133,7 +135,9 @@ def to_blocks(doc, out_dir: Path) -> ParsedDocument:
             except Exception:
                 pass
             rel = _save_picture(item, doc, out_dir, pic_n, page)
-            blocks.append(Block(FIGURE, caption, page=page, image=rel, meta={"caption": caption} if caption else {}))
+            blocks.append(
+                Block(FIGURE, caption, page=page, image=rel, meta={"caption": caption} if caption else {})
+            )
         elif isinstance(item, CodeItem):
             blocks.append(Block(CODE, item.text, page=page))
         elif isinstance(item, FormulaItem):
@@ -154,7 +158,9 @@ def to_blocks(doc, out_dir: Path) -> ParsedDocument:
 def convert(path: str, out_dir: str, opts: dict) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    conv = _converter(opts.get("ocr_engine", "auto"), opts.get("ocr_languages", "rus,eng"), bool(opts.get("force_ocr")))
+    conv = _converter(
+        opts.get("ocr_engine", "auto"), opts.get("ocr_languages", "rus,eng"), bool(opts.get("force_ocr"))
+    )
     result = conv.convert(path, raises_on_error=True)
     parsed = to_blocks(result.document, out)
     (out / "blocks.json").write_text(parsed.to_json(), "utf-8")
@@ -176,7 +182,11 @@ def main() -> None:
             else:
                 reply = convert(req["path"], req["out"], req.get("opts", {}))
         except Exception as e:  # noqa: BLE001 - report everything to the parent
-            reply = {"ok": False, "error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-1500:]}
+            reply = {
+                "ok": False,
+                "error": f"{type(e).__name__}: {e}",
+                "trace": traceback.format_exc()[-1500:],
+            }
         proto.write(json.dumps(reply, ensure_ascii=False) + "\n")
         proto.flush()
 

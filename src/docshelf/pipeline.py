@@ -24,6 +24,7 @@ from .extract.base import (
     ExtractorError,
     ParsedDocument,
     Unsupported,
+    warn,
 )
 from .models import ModelError, is_empty_answer
 from .text import fts_body
@@ -92,7 +93,8 @@ class Indexer:
             self._check()
             self._poor_pages(row, path, out_dir, parsed)
             cache.write_text(
-                json.dumps({"signature": signature, "doc": json.loads(parsed.to_json())}, ensure_ascii=False), "utf-8"
+                json.dumps({"signature": signature, "doc": json.loads(parsed.to_json())}, ensure_ascii=False),
+                "utf-8",
             )
         self._check()
 
@@ -101,8 +103,20 @@ class Indexer:
         self._check()
 
         title = Path(row["name"]).name
+        for b in parsed.blocks:
+            # A picture that is the whole point of the file stays findable by its name even if nobody described it.
+            if b.type == FIGURE and not b.text.strip():
+                if b.meta.get("whole_image"):
+                    b.text = f"Изображение / image: {title}"
+                elif b.meta.get("drawing"):
+                    b.text = f"Чертёж / drawing: {title}"
         chunks = build_chunks(parsed.blocks, title)
         if not chunks:
+            if any(b.type in (FIGURE, PAGE_IMAGE) for b in parsed.blocks):
+                raise ExtractorError(
+                    "No readable text. This looks like a scan or a picture: connect a vision model in Settings "
+                    "or install text recognition (Tesseract)."
+                )
             raise ExtractorError("No text, tables or pictures were found in this file.")
 
         vectors = None
@@ -121,13 +135,23 @@ class Indexer:
             vectors = np.vstack(parts)
             model = embedder.model_id
         else:
-            warnings.append("Semantic search is off: no embeddings model is set (keyword search works).")
+            warnings.append(
+                warn(
+                    "no_embeddings",
+                    "Semantic search is off: no embeddings model is set (keyword search works).",
+                )
+            )
 
         bodies = [fts_body(f"{title} {c.heading} {c.text}") for c in chunks]
         self.db.replace_chunks(file_id, [c.as_row() for c in chunks], bodies, vectors, model)
         figures = sum(1 for c in chunks if c.kind in ("figure", "page"))
         self.db.finish_file(
-            file_id, parser=parsed.parser, pages=parsed.pages, chunks=len(chunks), figures=figures, warnings=warnings[:12]
+            file_id,
+            parser=parsed.parser,
+            pages=parsed.pages,
+            chunks=len(chunks),
+            figures=figures,
+            warnings=warnings[:12],
         )
 
     # ------------------------------------------------------------------
@@ -156,8 +180,12 @@ class Indexer:
         vcfg = self.core.settings.current.vision
         if not (vcfg.ready() and vcfg.read_poor_pages):
             parsed.warnings.append(
-                f"{len(poor)} page(s) have no readable text (scan or drawing); "
-                "connect a vision model in Settings to read them."
+                warn(
+                    "poor_pages_no_vision",
+                    f"{len(poor)} page(s) have no readable text (scan or drawing); "
+                    "connect a vision model in Settings to read them.",
+                    n=len(poor),
+                )
             )
             return
         for p in poor[:200]:
@@ -167,24 +195,44 @@ class Indexer:
             try:
                 target.write_bytes(render_page(path, p))
             except Exception as e:  # noqa: BLE001
-                parsed.warnings.append(f"Page {p} could not be rendered: {e}")
+                parsed.warnings.append(
+                    warn("page_render_failed", f"Page {p} could not be rendered: {e}", p=p, e=str(e)[:200])
+                )
                 continue
             parsed.blocks.append(Block(PAGE_IMAGE, "", page=p, image=rel))
         if len(poor) > 200:
-            parsed.warnings.append(f"Only the first 200 of {len(poor)} unreadable pages were sent to the vision model.")
+            parsed.warnings.append(
+                warn(
+                    "poor_pages_capped",
+                    f"Only the first 200 of {len(poor)} unreadable pages were read.",
+                    n=len(poor),
+                )
+            )
         parsed.blocks.sort(key=lambda b: (b.page is None, b.page or 0))  # stable: keeps order within a page
 
     # ------------------------------------------------------------------
-    def _look_at_images(self, file_id: int, out_dir: Path, parsed: ParsedDocument, warnings: list[str]) -> None:
+    def _look_at_images(
+        self, file_id: int, out_dir: Path, parsed: ParsedDocument, warnings: list[dict]
+    ) -> None:
         vision = self.core.vision()
         vcfg = self.core.settings.current.vision
-        targets = [b for b in parsed.blocks if b.type in (FIGURE, PAGE_IMAGE) and b.image and not b.meta.get("described")]
+        targets = [
+            b
+            for b in parsed.blocks
+            if b.type in (FIGURE, PAGE_IMAGE) and b.image and not b.meta.get("described")
+        ]
         if not targets:
             return
         if vision is None:
             n = sum(1 for b in targets if b.type == FIGURE)
             if n:
-                warnings.append(f"{n} picture(s) were not described: no vision model is set in Settings.")
+                warnings.append(
+                    warn(
+                        "figures_not_described",
+                        f"{n} picture(s) were not described: no vision model is set in Settings.",
+                        n=n,
+                    )
+                )
             return
 
         jobs: list = []
@@ -213,9 +261,10 @@ class Indexer:
             except Exception:  # noqa: BLE001
                 return b, ""
             purpose = "page" if b.type == PAGE_IMAGE else "figure"
-            key = "v:" + hashlib.sha256(
-                data + f"|{purpose}|{vision.model_id}|{vcfg.language}".encode()
-            ).hexdigest()
+            key = (
+                "v:"
+                + hashlib.sha256(data + f"|{purpose}|{vision.model_id}|{vcfg.language}".encode()).hexdigest()
+            )
             cached = self.db.cache_get(key)
             if cached is not None:
                 return b, cached
@@ -244,11 +293,18 @@ class Indexer:
                 prefix = (b.meta["caption"] + "\n") if b.meta.get("caption") else ""
                 b.text = prefix + text.strip()
         if failures["n"]:
-            warnings.append(f"Vision model problem: {failures['msg']}")
+            warnings.append(
+                warn("vision_problem", f"Vision model problem: {failures['msg']}", msg=failures["msg"][:200])
+            )
         # whole pages that stayed empty are dropped; empty figures that carry no text and were judged empty too
         parsed.blocks = [
             b
             for b in parsed.blocks
             if not (b.type == PAGE_IMAGE and not b.text.strip())
-            and not (b.type == FIGURE and b.meta.get("empty") and not b.text.strip() and not b.meta.get("whole_image"))
+            and not (
+                b.type == FIGURE
+                and b.meta.get("empty")
+                and not b.text.strip()
+                and not b.meta.get("whole_image")
+            )
         ]
