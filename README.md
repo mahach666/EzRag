@@ -1,2 +1,135 @@
-# docshelf
-Simple self-hosted RAG server: upload documents and images, press Index, connect LLMs over MCP
+# DocShelf
+
+A small self-hosted RAG server for your own documents. Drop files in a web page, press **Index**, and give the
+address to any LLM or agent that speaks MCP. Add or remove files whenever you like.
+
+Russian version: [README.ru.md](README.ru.md)
+
+- **Many formats, pictures included.** PDF (also scans), Word, Excel, PowerPoint, old `.doc/.xls/.ppt/.rtf/.odt`,
+  HTML, EPUB, Markdown, CSV, source code, DXF drawings, and images (PNG, JPG, TIFF, ...). Tables stay tables.
+  Pictures, drawings and badly scanned pages are described by a vision model you choose, and the original
+  image is kept so that the agent can look at it.
+- **Works with Russian.** OCR (Tesseract, `rus+eng`), stemming for Russian and English, and standard numbers
+  such as `ГОСТ Р 21.101-2020` are searchable as one token or by parts.
+- **Hybrid search.** Keywords (SQLite FTS5) and meaning (embeddings) merged by reciprocal rank fusion. It also
+  works with no embedding model configured: you get keyword search and a note on the Files page.
+- **One address for models.** MCP over HTTP at `/mcp` with the tools `search`, `read_file`, `list_files` and
+  `get_image` (returns the picture itself). A REST API sits next to it.
+- **Simple to run.** One container, one volume, no external database.
+
+## Quick start
+
+You need Docker with Compose.
+
+```bash
+git clone https://github.com/mahach666/docshelf
+cd docshelf
+docker compose up -d --build
+```
+
+Open <http://localhost:8765>. The first start builds the image (a few minutes; it contains Tesseract,
+LibreOffice and the Docling models, so that nothing is downloaded later).
+
+1. **Files:** drag files or a whole folder onto the page.
+2. **Index:** press the button. Each file shows its status; **What is indexed** shows what the server
+   actually saw (text, tables, pictures, warnings).
+3. **Try search:** try a query on that tab before connecting a model.
+4. **Connect:** copy the snippet for your client.
+
+### Embeddings (search by meaning)
+
+Pick one on the **Settings** tab (the page has presets and a **Test** button), or set it in the environment:
+
+| Option | How |
+| --- | --- |
+| Local, nothing leaves the machine | `docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build` starts Ollama with `qwen3-embedding:0.6b` and wires it up |
+| Ollama already on this computer | preset "Ollama on this computer" (`http://host.docker.internal:11434/v1`) |
+| A hosted service | any OpenAI-compatible endpoint: OpenAI, OpenRouter, vLLM, ... (you enter the key yourself) |
+
+Changing the embedding model re-embeds the files on the next **Index**; text extraction is not repeated.
+
+### Pictures, drawings, bad scans (vision model)
+
+Set an OpenAI-compatible **vision** endpoint on the Settings tab. DocShelf sends it figures, drawings and pages
+without a usable text layer and stores the answer as searchable text next to the image. Results are cached by
+image hash. Without a vision model, images are still stored and OCR text is still searched; you just get no
+descriptions. A CPU-only computer is too slow for a local vision model, so in practice this is a hosted model:
+**the pictures leave your machine**, so choose the endpoint accordingly.
+
+## Connect a model
+
+The server address is `http://<host>:8765/mcp`, the key is on the **Connect** tab (shown once on first open).
+
+```bash
+# Claude Code
+claude mcp add --transport http docshelf http://localhost:8765/mcp --header "Authorization: Bearer <KEY>"
+```
+
+```json
+{ "mcpServers": { "docshelf": { "url": "http://localhost:8765/mcp", "headers": { "Authorization": "Bearer <KEY>" } } } }
+```
+
+Clients that cannot send headers can use `http://localhost:8765/mcp?key=<KEY>`. Clients that only speak stdio
+can use `npx mcp-remote http://localhost:8765/mcp --header "Authorization: Bearer <KEY>"`.
+
+Tools (read-only; nothing in MCP can change or delete your files):
+
+| Tool | What it does |
+| --- | --- |
+| `search` | hybrid search; optional `file` and `kind` filters; returns passages with file, page and score |
+| `read_file` | the text of a file (or one `page`), for when a passage is not enough |
+| `list_files` | what is in the library |
+| `get_image` | the picture or page image behind a search hit (`chunk_id`), or any page of a file |
+
+## Settings and security
+
+- The server is bound to `127.0.0.1` by default. To use it from other computers set `DOCSHELF_BIND=0.0.0.0`
+  and a strong `DOCSHELF_TOKEN` in a `.env` file next to `docker-compose.yml`, and put it behind HTTPS.
+- Everything needs the access key (browser, REST, MCP). Without `DOCSHELF_TOKEN` a key is generated and shown
+  once to the first browser that opens the page; **Issue a new key** on the Connect tab replaces it.
+- API keys of model providers are stored in `settings.json` inside the volume (mode 0600) and are never sent
+  back to the browser. Values given through the environment win over the page and are not written to disk.
+
+| Variable | Meaning |
+| --- | --- |
+| `DOCSHELF_TOKEN` | access key (otherwise generated) |
+| `DOCSHELF_BIND`, `DOCSHELF_PORT` | published address and port (compose) |
+| `DOCSHELF_EMBED_URL`, `_MODEL`, `_KEY`, `_QUERY_PREFIX`, `_DOCUMENT_PREFIX` | embedding endpoint |
+| `DOCSHELF_VISION_URL`, `_MODEL`, `_KEY` | vision endpoint |
+| `DOCSHELF_OCR_ENGINE`, `DOCSHELF_OCR_LANGS` | `auto`, `tesseract`, `rapidocr`, `easyocr`, `off`; languages (default `rus,eng`) |
+| `DOCSHELF_MAX_UPLOAD_MB` | upload size limit (600) |
+| `DOCSHELF_DWG_CONVERTER` | command that converts DWG to DXF (see below) |
+| `DOCSHELF_PRELOAD_MODELS=0` | build argument: leave the Docling models out of the image (downloaded on first use) |
+
+Data (files, index, settings) lives in the `docshelf-data` volume. Back it up with
+`docker run --rm -v docshelf-data:/data -v "$PWD":/backup busybox tar czf /backup/docshelf-data.tgz -C /data .`.
+
+## Limits worth knowing
+
+- **DWG** needs a converter (LibreDWG's `dwg2dxf` is installed in the image when the package is available, best
+  effort). DXF is read natively: texts, title-block attributes, and a rendered picture. Export DXF or PDF from
+  your CAD for the most reliable result.
+- Search always returns the nearest passages even when none is relevant; there is no relevance threshold yet.
+  Agents should read the scores and the text.
+- CPU only. Large scanned PDFs take minutes per file; progress is shown per file. A GPU is not used.
+- Handwriting and low-quality photos depend on Tesseract and the vision model you pick.
+- Not built for many users or huge libraries: vectors are searched by brute force in memory (fine for tens of
+  thousands of passages).
+
+## Development
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"            # add ,docling for the real PDF/Office pipeline
+pytest -q
+ruff check src tests scripts && ruff format --check src tests scripts
+DOCSHELF_DATA=./data docshelf serve   # http://localhost:8765
+python scripts/smoke.py http://127.0.0.1:8765 <KEY>   # black-box check of a running server
+```
+
+Tests use a fake embedder and a fake vision model (`base_url` `fake:`), so they need no network or keys. CI also
+builds the image and runs the smoke test in it, including OCR of a generated Russian scan.
+
+## License
+
+MIT

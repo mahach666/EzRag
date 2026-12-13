@@ -1,0 +1,34 @@
+# Start:   docker compose up -d --build        then open http://localhost:8765
+# With a local embedding model (Ollama, nothing leaves the machine):
+#          docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
+name: docshelf
+
+services:
+  docshelf:
+    build:
+      context: .
+      args:
+        PRELOAD_MODELS: ${DOCSHELF_PRELOAD_MODELS:-1}
+    image: docshelf:local
+    restart: unless-stopped
+    ports:
+      # Only this computer by default. Use DOCSHELF_BIND=0.0.0.0 (and set DOCSHELF_TOKEN) to share it on the network.
+      - "${DOCSHELF_BIND:-127.0.0.1}:${DOCSHELF_PORT:-8765}:8765"
+    volumes:
+      - docshelf-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # All optional: empty means "set it in the web page instead". A value here wins over the page.
+      DOCSHELF_TOKEN: ${DOCSHELF_TOKEN:-}
+      DOCSHELF_EMBED_URL: ${DOCSHELF_EMBED_URL:-}
+      DOCSHELF_EMBED_MODEL: ${DOCSHELF_EMBED_MODEL:-}
+      DOCSHELF_EMBED_KEY: ${DOCSHELF_EMBED_KEY:-}
+      DOCSHELF_VISION_URL: ${DOCSHELF_VISION_URL:-}
+      DOCSHELF_VISION_MODEL: ${DOCSHELF_VISION_MODEL:-}
+      DOCSHELF_VISION_KEY: ${DOCSHELF_VISION_KEY:-}
+      DOCSHELF_OCR_ENGINE: ${DOCSHELF_OCR_ENGINE:-}
+      DOCSHELF_OCR_LANGS: ${DOCSHELF_OCR_LANGS:-}
+
+volumes:
+  docshelf-data:

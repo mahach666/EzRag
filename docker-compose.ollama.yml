@@ -1,0 +1,36 @@
+# Adds a local Ollama with a multilingual embedding model and points DocShelf at it.
+# docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
+# The first start downloads the model (about 0.6 GB); DocShelf starts when it is there.
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${DOCSHELF_OLLAMA_MODEL:-qwen3-embedding:0.6b}"]
+
+  docshelf:
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+    environment:
+      DOCSHELF_EMBED_URL: http://ollama:11434/v1
+      DOCSHELF_EMBED_MODEL: ${DOCSHELF_OLLAMA_MODEL:-qwen3-embedding:0.6b}
+      DOCSHELF_EMBED_QUERY_PREFIX: "Instruct: Given a question, retrieve passages that answer it\\nQuery: "
+
+volumes:
+  ollama-models:

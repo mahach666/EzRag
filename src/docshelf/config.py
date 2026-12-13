@@ -69,6 +69,8 @@ ENV_OVERRIDES: dict[tuple[str, str], str] = {
     ("embeddings", "base_url"): "EMBED_URL",
     ("embeddings", "model"): "EMBED_MODEL",
     ("embeddings", "api_key"): "EMBED_KEY",
+    ("embeddings", "query_prefix"): "EMBED_QUERY_PREFIX",
+    ("embeddings", "document_prefix"): "EMBED_DOCUMENT_PREFIX",
     ("vision", "base_url"): "VISION_URL",
     ("vision", "model"): "VISION_MODEL",
     ("vision", "api_key"): "VISION_KEY",
@@ -104,6 +106,8 @@ class SettingsStore:
             if value is None or value == "":
                 continue
             target = getattr(s, section) if section else s
+            if name.endswith("_prefix"):
+                value = value.replace("\\n", "\n")  # compose files cannot hold a real newline easily
             setattr(target, name, value)
         # Configuring an endpoint through the environment implies it is wanted.
         if os.environ.get(ENV_PREFIX + "EMBED_URL") and os.environ.get(ENV_PREFIX + "EMBED_MODEL"):

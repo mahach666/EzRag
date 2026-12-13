@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: System packages (LibreOffice for legacy Office files, fonts for the samples)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress fonts-dejavu-core
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          pip install -e ".[dev,docling]"
+      - run: ruff check src tests scripts
+      - run: ruff format --check src tests scripts
+      - name: Tests
+        # Docling model downloads stay off here: the PDF/OCR pipeline with real models is exercised by the
+        # docker job below. The tests use the pdfium text-layer fallback for PDFs and real Docling for Office files.
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: pytest -q
+
+  docker:
+    name: Image build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build the image (Tesseract, LibreOffice, Docling models inside)
+        run: docker build -t docshelf:ci .
+      - name: Start the container with fake embedding and vision providers
+        run: |
+          docker run -d --name docshelf -p 8765:8765 \
+            -e DOCSHELF_TOKEN=ci-key \
+            -e DOCSHELF_EMBED_URL=fake: -e DOCSHELF_EMBED_MODEL=fake \
+            -e DOCSHELF_VISION_URL=fake: -e DOCSHELF_VISION_MODEL=fake \
+            docshelf:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8765/healthz; then echo; exit 0; fi
+            sleep 2
+          done
+          docker logs docshelf
+          exit 1
+      - name: Smoke test (upload, index, OCR of a Russian scan, REST, MCP)
+        run: |
+          pip install -e ".[dev]"
+          python scripts/smoke.py http://127.0.0.1:8765 ci-key
+      - name: Container log
+        if: always()
+        run: docker logs docshelf | tail -n 200
