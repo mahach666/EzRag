@@ -1,0 +1,22 @@
+- name: Home
+  href: index.md
+- name: Getting started
+  href: getting-started.md
+- name: Connect a model
+  href: connect.md
+- name: Guides
+  items:
+    - name: Files and formats
+      href: formats.md
+    - name: Settings and security
+      href: configuration.md
+    - name: Languages
+      href: languages.md
+- name: Internals
+  items:
+    - name: Development
+      href: development.md
+    - name: Releasing
+      href: releasing.md
+- name: GitHub
+  href: https://github.com/mahach666/EzRag

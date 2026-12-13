@@ -1,0 +1,6 @@
+/* Site header: keep the logo at the height of the navigation bar. */
+#logo {
+  height: 2rem;
+  width: 2rem;
+  margin: 0;
+}

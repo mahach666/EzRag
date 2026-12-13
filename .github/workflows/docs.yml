@@ -1,0 +1,59 @@
+name: Docs
+
+# The documentation site (docfx) is built on every change of docs/ and published to GitHub Pages
+# from the default branch: https://mahach666.github.io/EzRag/
+# Settings / Pages / Source must be "GitHub Actions" for the deploy job to work (GitHub Pages needs a public repository on a free plan).
+on:
+  push:
+    paths:
+      - 'docs/**'
+      - 'docfx.json'
+      - '.config/dotnet-tools.json'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'docfx.json'
+      - '.config/dotnet-tools.json'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet tool restore
+      - run: dotnet docfx docfx.json --warningsAsErrors
+      # manifest.json records the build machine paths and is not part of the site.
+      - run: rm _site/manifest.json
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    # A push to any other branch only builds the site (the pull_request run does the same); the default branch publishes.
+    if: github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

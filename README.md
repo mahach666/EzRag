@@ -3,6 +3,8 @@
 A small self-hosted RAG server for your own documents. Drop files in a web page, press **Index**, and give the
 address to any LLM or agent that speaks MCP. Add or remove files whenever you like.
 
+Documentation: <https://mahach666.github.io/EzRag/>
+
 - **Many formats, pictures included.** PDF (also scans), Word, Excel, PowerPoint, old `.doc/.xls/.ppt/.rtf/.odt`,
   HTML, EPUB, Markdown, CSV, source code, DXF/DWG drawings, and images (PNG, JPG, TIFF, ...). Tables stay tables.
   Pictures, drawings and badly scanned pages are described by a vision model you choose, and the original
