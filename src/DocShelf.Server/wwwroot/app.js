@@ -268,7 +268,7 @@
     if (!st.vision) add(t("note_no_vision"));
     if (!st.capabilities.docling) addPlain(t("note_no_docling"), "warn");
     if (!st.capabilities.libreoffice) addPlain(t("note_no_soffice"), "warn");
-    if (!st.capabilities.tesseract && st.capabilities.docling) addPlain(t("note_no_tesseract"));
+    if (!st.capabilities.tesseract) addPlain(t("note_no_tesseract"));
     for (const e of S.uploadErrors.slice(0, 6)) addPlain(e, "err");
   }
 

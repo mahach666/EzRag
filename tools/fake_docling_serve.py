@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, UploadFile
 from fastapi.responses import JSONResponse
 
 app = FastAPI(title="fake docling-serve")
@@ -71,7 +71,7 @@ def health():
 
 
 @app.post("/v1/convert/file/async")
-async def convert_async(files: UploadFile = File(...)):
+async def convert_async(files: UploadFile):
     task_id = uuid.uuid4().hex
     folder = Path(tempfile.mkdtemp(prefix="fakedocling-"))
     path = folder / (Path(files.filename or "file").name)

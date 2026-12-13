@@ -3,4 +3,7 @@
     <Project Path="src/DocShelf.Core/DocShelf.Core.csproj" />
     <Project Path="src/DocShelf.Server/DocShelf.Server.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DocShelf.Tests/DocShelf.Tests.csproj" />
+  </Folder>
 </Solution>
