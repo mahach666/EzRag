@@ -16,6 +16,27 @@ public class TextToolsTests
     }
 
     [Fact]
+    public void A_hyphenated_word_is_also_indexed_written_together_so_either_spelling_finds_either()
+    {
+        Assert.Contains(TextTools.Tokens("email")[0], TextTools.Tokens("e-mail"));
+        Assert.Contains(TextTools.Tokens("email")[0], TextTools.Tokens("Outgoing E-mails"));
+        Assert.Contains("mail", TextTools.Tokens("e-mail")); // the parts stay, a search for the second half still works
+        Assert.Contains(TextTools.Tokens("online")[0], TextTools.Tokens("on-line"));
+        Assert.Contains(TextTools.Tokens("интернетмагазин")[0], TextTools.Tokens("интернет-магазин"));
+        var body = TextTools.FtsBody("Send every outgoing e-mail through the gateway.");
+        foreach (var query in new[] { "email", "e-mail", "emails" })
+            Assert.Contains(TextTools.Tokens(query).Last(), body.Split(' '));
+    }
+
+    [Fact]
+    public void Codes_and_section_marks_are_not_joined()
+    {
+        Assert.Equal(["21_101_2020", "21", "101", "2020"], TextTools.Tokens("21.101-2020"));
+        Assert.Equal(["а", "а"], TextTools.Tokens("А-А")); // a section mark is not a word
+        Assert.DoesNotContain("a1b2", TextTools.Tokens("a1-b2")); // a part with a digit is a code, not a word
+    }
+
+    [Fact]
     public void Russian_word_forms_share_a_stem()
     {
         Assert.Equal(TextTools.Tokens("огнестойкость")[0], TextTools.Tokens("огнестойкости")[0]);

@@ -100,7 +100,7 @@ public static class ServerApp
         app.Logger.LogInformation("Data folder: {Path} (set EZRAG_DATA to change it)", core.DataDir);
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("EZRAG_TOKEN")))
             app.Logger.LogInformation("Access key: {Key} (set EZRAG_TOKEN to choose your own; Connect tab > Issue a new key replaces it)", core.Settings.Current.AccessKey);
-        if (core.Settings.Current.AutoIndex) core.Worker.Enqueue(core.PendingIds());
+        if (core.Settings.Current.AutoIndex) core.Worker.Enqueue([.. core.FilesNeedingNewRevision(), .. core.PendingIds()]);
         return app;
     }
 

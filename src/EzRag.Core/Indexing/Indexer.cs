@@ -15,6 +15,12 @@ public sealed class Indexer(EzRagCore core)
 {
     /// <summary>Bump when readers change in a way that makes cached results wrong.</summary>
     public const int ParseVersion = 4;
+
+    /// <summary>
+    /// Bump when what is made of a reading changes (the search words, the chunks of pictures): files indexed before are indexed
+    /// again from their cached reading when the server starts, which does not read them from scratch or call Docling.
+    /// </summary>
+    public const int Revision = 2;
     private const int MaxPoorPages = 200;
     private const int MaxDrawingPages = 20;
     private const int EmbedBatch = 48;
@@ -96,13 +102,11 @@ public sealed class Indexer(EzRagCore core)
         ct.ThrowIfCancellationRequested();
 
         var title = Path.GetFileName(row.Name);
-        foreach (var b in parsed.Blocks)
+        NameUndescribedPictures(parsed.Blocks, title, rel =>
         {
-            // A picture that is the whole point of the file stays findable by its name even if nobody described it.
-            if (b.Type != BlockType.Figure || b.Text.Trim().Length > 0) continue;
-            if (b.Meta.ContainsKey("whole_image")) b.Text = $"Image: {title}";
-            else if (b.Meta.ContainsKey("drawing")) b.Text = $"Drawing: {title}";
-        }
+            try { return ImageTools.Size(File.ReadAllBytes(Path.Combine(outDir, rel))); }
+            catch (IOException) { return null; }
+        });
         var chunks = Chunker.Build(parsed.Blocks, title);
         if (chunks.Count == 0)
         {
@@ -138,6 +142,36 @@ public sealed class Indexer(EzRagCore core)
         var figures = chunks.Count(c => c.Kind is "figure" or "page");
         Db.FinishFile(row.Id, parsed.Parser, parsed.Pages, chunks.Count, figures,
             JsonSerializer.Serialize(warnings.Take(12), Json.Options));
+    }
+
+    /// <summary>Pictures smaller than this (either side, in pixels) are logos and bullets, not content.</summary>
+    private const int MinPictureSide = 64;
+    private const int MaxNamedPictures = 40;
+
+    /// <summary>
+    /// A picture nobody described (no vision model, or it failed) would have no text and so no chunk: the model could never learn
+    /// that it exists, let alone look at it. Such a picture gets a short text of its own: the file, the section and what the
+    /// document says just before it ("the code is in the screenshot below"), so a search finds it and <c>get_image</c> can show it.
+    /// </summary>
+    public static void NameUndescribedPictures(IReadOnlyList<Block> blocks, string title, Func<string, (int, int)?>? size = null)
+    {
+        var named = 0;
+        string before = "";
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var b = blocks[i];
+            if ((b.Type is BlockType.Text or BlockType.Heading) && b.Text.Trim().Length > 0) before = b.Text.Trim();
+            if (b.Type != BlockType.Figure || b.Text.Trim().Length > 0) continue;
+            // A picture that is the whole point of the file stays findable by its name even if nobody described it.
+            if (b.Meta.ContainsKey("whole_image")) { b.Text = $"Image: {title}"; continue; }
+            if (b.Meta.ContainsKey("drawing")) { b.Text = $"Drawing: {title}"; continue; }
+            if (b.Image.Length == 0 || named >= MaxNamedPictures) continue;
+            if (size?.Invoke(b.Image) is var (w, h) && Math.Min(w, h) < MinPictureSide) continue;
+            named++;
+            var near = before.Length > 0 ? $" It comes after: \"{TextTools.Clip(before, 240)}\"" : "";
+            b.Text = $"Picture in {title}, not described (nobody has read it: open it with get_image).{near}";
+            b.Meta["undescribed"] = "true";
+        }
     }
 
     private static void DeleteDir(string dir)

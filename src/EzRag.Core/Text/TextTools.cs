@@ -8,6 +8,7 @@ namespace EzRag.Text;
 /// Text normalisation for the keyword index: Russian/English stemming and code-like tokens.
 /// Standards and clause numbers ("GOST R 21.101-2020", "clause 5.2.3") matter a lot in regulations, so a token such
 /// as <c>21.101-2020</c> is indexed whole (as <c>21_101_2020</c>) and also as its parts.
+/// A hyphenated word (<c>e-mail</c>) is also indexed written together (<c>email</c>), so either spelling finds either.
 /// </summary>
 public static partial class TextTools
 {
@@ -56,6 +57,9 @@ public static partial class TextTools
             var parts = SplitRx().Split(raw).Where(p => p.Length > 0).ToArray();
             if (parts.Length > 1 && raw.Any(char.IsDigit)) output.Add(string.Join('_', parts)); // whole code: 21_101_2020
             foreach (var p in parts) output.Add(Stem(p));
+            // "e-mail" must meet "email" (and "on-line" "online"): a hyphenated word of letters is also indexed written together
+            if (parts.Length is >= 2 and <= 3 && raw.Contains('-') && !raw.Any(c => char.IsDigit(c) || c == '_' || c is '.' or '/' or ',') && parts.All(p => p.All(char.IsLetter)) && parts.Any(p => p.Length > 1))
+                output.Add(Stem(string.Concat(parts)));
         }
         return output;
     }

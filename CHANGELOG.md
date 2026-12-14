@@ -6,6 +6,25 @@ tag, so write it for people who read only that.
 
 ## [Unreleased]
 
+Found by the behaviour tests (a real model working through 42 tasks against a library of 37 files).
+
+### Fixed
+
+- A picture in a Word, PowerPoint, Excel or OpenDocument file was lost when no vision model was set: it had no text, so it got no
+  fragment, and nothing told the model it existed. It now gets a fragment of its own (the file, and what the document says just
+  before it, for example "the code is in the screenshot below") with the picture attached, so a search finds it and `get_image`
+  shows it. Logos and bullets (under 64 pixels) are skipped, at most 40 pictures per file are named. A vision model still replaces
+  this text with a real description.
+- A word written with a hyphen and the same word written together did not find each other: a document saying "e-mail" was not found
+  by a search for "email" (and the other way round). Hyphenated words are now also indexed written together, so "e-mail", "email",
+  "on-line" and "online" all match. Codes such as `21.101-2020` and section marks such as "A-A" are left alone.
+
+### Changed
+
+- Files indexed by an older version are indexed again automatically when the server starts (from the cached reading: nothing is
+  read from scratch and Docling is not called; only the fragments, the search words and, with an embeddings model, the vectors are
+  made again). The database remembers its revision, so this happens once per upgrade.
+
 ## [0.2.0] - 2026-12-14
 
 Rules for models, and fixes found by a live check of the picture descriptions with a real vision model (a 3B local model).

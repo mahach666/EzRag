@@ -237,6 +237,18 @@ public sealed partial class EzRagCore : IDisposable
         return emb is null ? [] : Db.FilesWithoutVectors(emb.ModelId);
     }
 
+    /// <summary>
+    /// Files that were indexed by an older revision of the indexer (see <see cref="Indexer.Revision"/>). The database is marked as
+    /// current right away, so the files are listed once; a new, empty library is marked without listing anything.
+    /// </summary>
+    public List<long> FilesNeedingNewRevision()
+    {
+        if (Db.Revision >= Indexer.Revision) return [];
+        var ids = Db.Query("SELECT id FROM files WHERE status='indexed' ORDER BY id", r => r.GetInt64(0));
+        Db.Revision = Indexer.Revision;
+        return ids;
+    }
+
     public List<long> PendingIds()
     {
         var ids = Db.Query("SELECT id FROM files WHERE status IN ('uploaded','error') ORDER BY id", r => r.GetInt64(0));
