@@ -93,6 +93,8 @@ public static class FileKinds
         [".xls"] = "xlsx", [".xlsm"] = "xlsx", [".ods"] = "xlsx", [".ppt"] = "pptx", [".pps"] = "pptx", [".odp"] = "pptx",
     };
     public static readonly HashSet<string> Drawings = [".dxf", ".dwg"];
+    /// <summary>Report templates of Pilot: DevExpress XtraReports and FastReport. XML, but read by their own reader.</summary>
+    public static readonly HashSet<string> ReportTemplates = [".repx", ".frx"];
 
     /// <summary>Coarse kind shown in the file list (the web page has a label for each).</summary>
     public static string Guess(string ext)
@@ -100,7 +102,7 @@ public static class FileKinds
         ext = ext.ToLowerInvariant();
         if (Images.Contains(ext)) return "image";
         if (Drawings.Contains(ext)) return "drawing";
-        if (Code.Contains(ext)) return "code";
+        if (Code.Contains(ext) || ReportTemplates.Contains(ext)) return "code";
         if (Plain.Contains(ext)) return "text";
         if (ext == ".pdf") return "pdf";
         if (Docling.Contains(ext) || LegacyOffice.ContainsKey(ext)) return "document";

@@ -46,10 +46,26 @@ public sealed class ExtractorHub
         if (FileKinds.Images.Contains(ext)) return await ImageAsync(path, outDir, opts, ct);
         if (ext == ".pdf") return await PdfAsync(path, outDir, opts, ct);
         if (FileKinds.Drawings.Contains(ext)) return await _dxf.ExtractAsync(path, outDir, opts, ct);
+        if (FileKinds.ReportTemplates.Contains(ext)) return await ReportTemplateAsync(path, outDir, opts, name, ct);
         if (FileKinds.Docling.Contains(ext)) return await DoclingOrFailAsync(path, outDir, opts, ct);
         if (FileKinds.Plain.Contains(ext) || FileKinds.Code.Contains(ext) || ext.Length == 0 || LooksLikeText(path))
             return await _plain.ExtractAsync(path, outDir, opts, ct);
         throw new UnsupportedException($"Unsupported file type {(ext.Length > 0 ? ext : "(no extension)")}.");
+    }
+
+    /// <summary>A report template is read by its own reader; one that is not valid XML (cut off, edited by hand) is still text.</summary>
+    private async Task<ParsedDocument> ReportTemplateAsync(string path, string outDir, ExtractOptions opts, string? name, CancellationToken ct)
+    {
+        try
+        {
+            return ReportTemplateExtractor.Read(path, Path.GetFileNameWithoutExtension(name ?? path));
+        }
+        catch (ExtractorException e) when (e is not UnsupportedException)
+        {
+            var parsed = await _plain.ExtractAsync(path, outDir, opts, ct);
+            parsed.Warnings.Add(Warning.Of("report_read_as_text", $"Read as plain text: {e.Message}", ("e", e.Message.Length > 200 ? e.Message[..200] : e.Message)));
+            return parsed;
+        }
     }
 
     private static bool LooksLikeText(string path)

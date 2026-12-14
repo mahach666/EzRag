@@ -66,6 +66,9 @@ public sealed class Indexer(EzRagCore core)
         // Page pictures of a PDF exist only while a vision model is connected, so turning that on (or off) must read the file again.
         if (row.Ext == ".pdf") signature += $":{(settings.Vision.Ready && settings.Vision.ReadPoorPages ? "p" : "-")}{(settings.Vision.Ready && settings.Vision.DescribeFigures ? "d" : "-")}";
 
+        // Report templates used to be read as plain text; the reader for them marks its own cache entries, so only they are read again.
+        if (FileKinds.ReportTemplates.Contains(row.Ext)) signature += ":report1";
+
         ParsedDocument? parsed = null;
         if (forceReread)
         {

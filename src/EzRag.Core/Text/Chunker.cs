@@ -12,6 +12,8 @@ public static partial class Chunker
     public const int MinChars = 350;
     public const int TableMaxChars = 4500;
     public const int CodeMaxLines = 90;
+    /// <summary>A window of code is also cut by size: 90 long lines are far more than one search hit can show.</summary>
+    public const int CodeMaxChars = 2200;
     public const int CodeOverlap = 8;
 
     [GeneratedRegex(@"(?<=[.!?;:])\s+|\n+")]
@@ -80,15 +82,22 @@ public static partial class Chunker
     public static List<(string Text, int FirstLine)> SplitCode(string text)
     {
         var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-        if (lines.Count <= CodeMaxLines) return [(text, 1)];
+        if (lines.Count <= CodeMaxLines && text.Length <= CodeMaxChars) return [(text, 1)];
         var output = new List<(string, int)>();
         var start = 0;
         while (start < lines.Count)
         {
             var end = Math.Min(start + CodeMaxLines, lines.Count);
+            var chars = 0;
+            for (var k = start; k < end; k++)
+            {
+                chars += lines[k].Length + 1;
+                if (chars > CodeMaxChars && k > start) { end = k; break; } // one line is never cut
+            }
+            var size = end - start;
             if (end < lines.Count)
             {
-                for (var k = end; k > start + CodeMaxLines / 2; k--)
+                for (var k = end; k > start + size / 2; k--)
                 {
                     if (string.IsNullOrWhiteSpace(lines[k - 1])) { end = k; break; }
                 }
