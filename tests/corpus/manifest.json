@@ -239,6 +239,27 @@
       "must": [
         "Сталь С345"
       ]
+    },
+    "reports/chats_by_project.repx": {
+      "must": [
+        "Pilot report template, DevExpress XtraReports",
+        "Script methods: PilotReport_DataSourceDemanded",
+        "_context.LoadMessages(obj.Id, DateTime.MinValue"
+      ],
+      "must_not": [
+        "&#xD;",
+        "&gt;"
+      ]
+    },
+    "reports/selected_objects_with_children.frx": {
+      "must": [
+        "Pilot report template, FastReport",
+        "Data sources and their columns",
+        "Script methods: _StartReport"
+      ],
+      "must_not": [
+        "&lt;"
+      ]
     }
   },
   "queries": [
@@ -469,6 +490,22 @@
         "vision"
       ],
       "note": "needs a real vision model"
+    },
+    {
+      "q": "LoadMessages DateTime.MinValue",
+      "expect": [
+        "reports/chats_by_project.repx"
+      ],
+      "needs": [],
+      "note": "the script of a .repx is decoded and cut into readable code; an identifier, because a long sentence of common words ranks the short chunks of PDFs higher"
+    },
+    {
+      "q": "отчёт FastReport состав выбранных объектов группировка по родителю",
+      "expect": [
+        "reports/selected_objects_with_children.frx"
+      ],
+      "needs": [],
+      "note": ""
     }
   ]
 }

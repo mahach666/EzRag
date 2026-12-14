@@ -93,6 +93,20 @@ public class ChunkerTests
     }
 
     [Fact]
+    public void Code_windows_are_also_cut_by_size_so_long_lines_do_not_make_a_huge_chunk()
+    {
+        var code = string.Join('\n', Enumerable.Range(1, 60).Select(i => $"var value{i} = Compute({string.Join(", ", Enumerable.Range(0, 20).Select(j => $"argument{i}_{j}"))});"));
+        Assert.True(code.Length > 4 * Chunker.CodeMaxChars);
+        var chunks = Chunker.Build([Block.Of(BlockType.Code, code)]);
+        Assert.True(chunks.Count >= 4);
+        Assert.All(chunks, c => Assert.True(c.Text.Length <= Chunker.CodeMaxChars + 400, c.Text.Length.ToString()));
+        Assert.Equal("1", chunks[0].Meta["line"]);
+        // a single very long line is never cut
+        var one = Chunker.Build([Block.Of(BlockType.Code, new string('x', 5000))]);
+        Assert.Single(one);
+    }
+
+    [Fact]
     public void Described_figures_become_chunks_with_their_picture_and_empty_ones_do_not()
     {
         var withText = new Block { Type = BlockType.Figure, Text = "Разрез А-А", Page = 3, Image = "figures/f1.png" };

@@ -104,6 +104,13 @@ public sealed class Database : IDisposable
             Exec("ALTER TABLE files ADD COLUMN mode TEXT NOT NULL DEFAULT 'reference'");
     }
 
+    /// <summary>The indexing revision this database was last brought up to (SQLite <c>user_version</c>; 0 for a new or old one).</summary>
+    public int Revision
+    {
+        get => Query("PRAGMA user_version", r => r.GetInt32(0)).FirstOrDefault();
+        set => Exec($"PRAGMA user_version = {value}");
+    }
+
     /// <summary>Bumped whenever searchable content changes; caches compare it.</summary>
     public long Version => Interlocked.Read(ref _version);
 

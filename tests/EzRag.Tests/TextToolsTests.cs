@@ -16,6 +16,27 @@ public class TextToolsTests
     }
 
     [Fact]
+    public void A_hyphenated_word_is_also_indexed_written_together_so_either_spelling_finds_either()
+    {
+        Assert.Contains(TextTools.Tokens("email")[0], TextTools.Tokens("e-mail"));
+        Assert.Contains(TextTools.Tokens("email")[0], TextTools.Tokens("Outgoing E-mails"));
+        Assert.Contains("mail", TextTools.Tokens("e-mail")); // the parts stay, a search for the second half still works
+        Assert.Contains(TextTools.Tokens("online")[0], TextTools.Tokens("on-line"));
+        Assert.Contains(TextTools.Tokens("интернетмагазин")[0], TextTools.Tokens("интернет-магазин"));
+        var body = TextTools.FtsBody("Send every outgoing e-mail through the gateway.");
+        foreach (var query in new[] { "email", "e-mail", "emails" })
+            Assert.Contains(TextTools.Tokens(query).Last(), body.Split(' '));
+    }
+
+    [Fact]
+    public void Codes_and_section_marks_are_not_joined()
+    {
+        Assert.Equal(["21_101_2020", "21", "101", "2020"], TextTools.Tokens("21.101-2020"));
+        Assert.Equal(["а", "а"], TextTools.Tokens("А-А")); // a section mark is not a word
+        Assert.DoesNotContain("a1b2", TextTools.Tokens("a1-b2")); // a part with a digit is a code, not a word
+    }
+
+    [Fact]
     public void Russian_word_forms_share_a_stem()
     {
         Assert.Equal(TextTools.Tokens("огнестойкость")[0], TextTools.Tokens("огнестойкости")[0]);
@@ -49,6 +70,27 @@ public class TextToolsTests
     {
         var q = TextTools.FtsQuery("\"привет\" OR NEAR(мир)");
         Assert.DoesNotContain("\"\"", q);
+    }
+
+    [Fact]
+    public void A_snippet_shows_the_lines_that_matched_not_the_start_of_a_long_fragment()
+    {
+        var code = string.Join('\n', Enumerable.Range(1, 80).Select(i => i == 70 ? "var real = obj.Attributes[SystemAttributes.SHORTCUT_OBJECT_ID];" : $"var filler{i} = Step({i}); // nothing here"));
+        var snippet = TextTools.Snippet(code, "ярлык SHORTCUT_OBJECT_ID в отчёте", 600);
+        Assert.Contains("SHORTCUT_OBJECT_ID", snippet);
+        Assert.StartsWith("…\n", snippet);
+        Assert.True(snippet.Length <= 620);
+        // what fits is returned as it is, and a query that matches nothing falls back to the start
+        Assert.Equal("коротко", TextTools.Snippet("коротко", "что угодно", 600));
+        Assert.StartsWith("var filler1 =", TextTools.Snippet(code, "совсем другое слово", 600));
+        // the window with more of the query's words wins over one with a single repeated word
+        var text = string.Join('\n', Enumerable.Range(1, 60).Select(i => i switch
+        {
+            5 => "apple apple apple apple",
+            50 => "apple pear",
+            _ => $"line {i} ............................................................",
+        }));
+        Assert.Contains("apple pear", TextTools.Snippet(text, "apple pear", 400));
     }
 
     [Fact]

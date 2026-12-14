@@ -1,3 +1,5 @@
+using EzRag.Extract;
+using EzRag.Indexing;
 using System.Text.Json.Nodes;
 using EzRag.Tests.Support;
 
@@ -194,6 +196,57 @@ public class IndexingTests
         var row = core.Db.GetFile(id)!;
         Assert.Equal("indexed", row.Status);
         Assert.Contains("figures_not_described", row.Warnings);
+        // the picture is not lost: it has a chunk with its picture, so a search finds it and get_image can show it
+        var figure = core.Db.FileChunks(id).First(c => c.Kind == "figure");
+        Assert.Contains("not described", figure.Text);
+        Assert.Contains("technical_spec.docx", figure.Text);
+        Assert.NotNull(core.ChunkImage(figure.Id));
+    }
+
+    [Fact]
+    public void An_undescribed_picture_is_named_by_its_file_and_the_text_before_it_but_a_logo_and_a_crowd_are_not()
+    {
+        Block Pic(string image) => new() { Type = BlockType.Figure, Text = "", Page = 1, Image = image };
+        var blocks = new List<Block>
+        {
+            Block.Of(BlockType.Heading, "Month-end close", null, 1),
+            Block.Of(BlockType.Text, "The closing code is in the screenshot below.", null),
+            Pic("figures/shot.png"),
+            Pic("figures/logo.png"),
+            Pic(""),
+            new() { Type = BlockType.Figure, Text = "Already described", Image = "figures/ok.png" },
+        };
+        Indexer.NameUndescribedPictures(blocks, "guide.docx", image => image.Contains("logo") ? (32, 32) : (900, 500));
+        Assert.Contains("guide.docx", blocks[2].Text);
+        Assert.Contains("screenshot below", blocks[2].Text);
+        Assert.Equal("true", blocks[2].Meta["undescribed"]);
+        Assert.Equal("", blocks[3].Text);
+        Assert.Equal("", blocks[4].Text);
+        Assert.Equal("Already described", blocks[5].Text);
+
+        var many = Enumerable.Range(0, 60).Select(i => Pic($"figures/{i}.png")).ToList();
+        Indexer.NameUndescribedPictures(many, "deck.pptx", _ => (800, 600));
+        Assert.Equal(40, many.Count(b => b.Text.Length > 0));
+    }
+
+    [Fact]
+    public async Task Files_indexed_by_an_older_revision_are_listed_once_and_a_new_library_is_just_marked()
+    {
+        using var dir = new TempDir();
+        using var core = TestCore.Create(dir.Path);
+        Assert.Empty(core.FilesNeedingNewRevision()); // empty library: nothing to do
+        Assert.Equal(Indexer.Revision, core.Db.Revision);
+
+        var id = await TestCore.UploadAsync(core, "text/instruction.txt");
+        await TestCore.IndexAllAsync(core);
+        Assert.Empty(core.FilesNeedingNewRevision()); // already current
+
+        core.Db.Revision = Indexer.Revision - 1; // what a library made by the previous version looks like
+        Assert.Equal([id], core.FilesNeedingNewRevision());
+        Assert.Empty(core.FilesNeedingNewRevision());
+        core.Worker.Enqueue([id]);
+        await TestCore.WaitIdleAsync(core);
+        Assert.Equal("indexed", core.Db.GetFile(id)!.Status);
     }
 
     [Fact]

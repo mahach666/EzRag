@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp" StartReportEvent="_StartReport" ReportInfo.Created="12/11/2026 12:00:00" ReportInfo.CreatorVersion="2026.1.2.0">
+  <ScriptText>using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Threading;
+using FastReport;
+using FastReport.Data;
+using Ascon.Pilot.DataModifier;
+using Ascon.Pilot.DataClasses;
+using Ascon.Pilot.ReportCommon;
+
+namespace FastReport
+{
+  public class ReportScript
+  {
+    // «Состав выбранных объектов»: выбранные объекты и их дочерние, группировка по родителю.
+    // Синтаксис C# 5: FastReport компилирует скрипт старым компилятором ($"" и ?. не поддерживаются)
+    private DataTable _items;
+    private string _user = "";
+    private int _selected;
+    private int _found;
+    private int _withoutChildren;
+
+    private void _StartReport(object sender, EventArgs e)
+    {
+      _items = new DataTable("Items");
+      _items.Columns.Add("ParentId", typeof(string));
+      _items.Columns.Add("ParentName", typeof(string));
+      _items.Columns.Add("ParentType", typeof(string));
+      _items.Columns.Add("Name", typeof(string));
+      _items.Columns.Add("TypeTitle", typeof(string));
+      _items.Columns.Add("FilesCount", typeof(int));
+      _items.Columns.Add("SizeMb", typeof(double));
+      _items.Columns.Add("Author", typeof(string));
+      _items.Columns.Add("Created", typeof(DateTime));
+
+      var accessKey = (string)Report.GetParameterValue(ReportConstants.ACCESS_KEY_PARAM_NAME);
+      var connectionId = (string)Report.GetParameterValue(ReportConstants.CONNECTION_ID_PARAM_NAME);
+      ReportContainerKeeper.BuildReportData(accessKey, connectionId, BuildReportData);
+
+      Report.RegisterData(_items, "Items");
+      Report.GetDataSource("Items").Enabled = true;
+      Data1.DataSource = Report.GetDataSource("Items");
+      Report.SetParameterValue("Selected", _selected);
+      Report.SetParameterValue("Found", _found);
+      Report.SetParameterValue("WithoutChildren", _withoutChildren);
+      Report.SetParameterValue("UserName", _user);
+    }
+
+    private void BuildReportData(IReportContainer container, IReportProgressListener progress, CancellationToken cancel)
+    {
+      var backend = container.ModifierBackend;
+      var me = backend.CurrentPerson();
+      _user = me != null ? me.DisplayName : "";
+      var offsetValue = Report.GetParameterValue(ReportConstants.TIME_ZONE_OFFSET_PARAM_NAME);
+      var offsetMinutes = offsetValue == null ? 0 : Convert.ToInt32(offsetValue);
+
+      var ids = ParseIds(ParamText(ReportConstants.OBJECTS_IDS_PARAM_NAME));
+      _selected = ids.Count;
+      var types = backend.GetTypes();
+      var people = backend.GetPeople();
+      var parents = backend.GetObjects(ids.ToArray()).Where(o =&gt; o != null &amp;&amp; o.Id != Guid.Empty).ToList();
+      _found = parents.Count;
+
+      progress.BeginStage("Состав выбранных объектов", parents.Count);
+      foreach (var parent in parents)
+      {
+        cancel.ThrowIfCancellationRequested();
+        var parentType = TypeOf(types, parent.TypeId);
+        var childIds = parent.Children.Select(c =&gt; c.ObjectId).ToArray();
+        var children = new List&lt;INObject&gt;();
+        if (childIds.Length &gt; 0)
+          foreach (var child in backend.GetObjects(childIds))
+          {
+            if (child == null || child.Id == Guid.Empty)
+              continue;
+            var childType = TypeOf(types, child.TypeId);
+            if (childType != null &amp;&amp; childType.IsService)
+              continue; // служебные объекты пользователю не видны
+            children.Add(child);
+          }
+        if (children.Count == 0)
+        {
+          _withoutChildren++;
+          progress.AddProgress(1);
+          continue;
+        }
+
+        var parentName = DisplayName(parent, parentType);
+        var parentTypeTitle = parentType != null ? parentType.Title : parent.TypeId.ToString();
+        foreach (var child in children.OrderBy(c =&gt; DisplayName(c, TypeOf(types, c.TypeId))))
+        {
+          cancel.ThrowIfCancellationRequested();
+          var childType = TypeOf(types, child.TypeId);
+          INPerson author;
+          people.TryGetValue(child.CreatorId, out author);
+          var files = child.ActualFileSnapshot == null
+            ? new List&lt;INFile&gt;()
+            : child.ActualFileSnapshot.Files.Where(f =&gt; !f.IsDeleted).ToList();
+          _items.Rows.Add(
+            parent.Id.ToString(),
+            parentName,
+            parentTypeTitle,
+            DisplayName(child, childType),
+            childType != null ? childType.Title : child.TypeId.ToString(),
+            files.Count,
+            files.Sum(f =&gt; f.Size) / 1048576.0,
+            author != null ? author.DisplayName : child.CreatorId.ToString(),
+            child.Created.AddMinutes(offsetMinutes));
+        }
+        progress.AddProgress(1);
+      }
+    }
+
+    private static INType TypeOf(IReadOnlyDictionary&lt;int, INType&gt; types, int typeId)
+    {
+      INType type;
+      return types.TryGetValue(typeId, out type) ? type : null;
+    }
+
+    private static List&lt;Guid&gt; ParseIds(string text)
+    {
+      var ids = new List&lt;Guid&gt;();
+      foreach (var part in text.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+      {
+        Guid id;
+        if (Guid.TryParse(part.Trim(), out id) &amp;&amp; !ids.Contains(id))
+          ids.Add(id);
+      }
+      return ids;
+    }
+
+    private string ParamText(string name)
+    {
+      var value = Report.GetParameterValue(name);
+      return value == null ? "" : value.ToString();
+    }
+
+    private static string DisplayName(INObject obj, INType type)
+    {
+      var parts = new List&lt;string&gt;();
+      if (type != null)
+        foreach (var attr in type.Attributes.Where(a =&gt; a.ShowInTree).OrderBy(a =&gt; a.DisplaySortOrder))
+        {
+          var text = AttrText(obj, attr.Name);
+          if (text.Length &gt; 0)
+            parts.Add(text);
+        }
+      if (parts.Count == 0)
+        parts.Add(AttrText(obj, "name"));
+      var name = string.Join(" ", parts.ToArray()).Trim();
+      return name.Length &gt; 0 ? name : "(без имени)";
+    }
+
+    private static string AttrText(INObject obj, string attrName)
+    {
+      DValue value;
+      if (string.IsNullOrEmpty(attrName) || !obj.Attributes.TryGetValue(attrName, out value) || value == null || value.Value == null)
+        return "";
+      if (value.DateValue.HasValue)
+        return value.DateValue.Value.ToString("dd.MM.yyyy");
+      if (value.ArrayValue != null)
+        return string.Join("; ", value.ArrayValue);
+      return value.Value.ToString();
+    }
+  }
+}
+</ScriptText>
+  <Styles>
+    <Style Name="EvenRow" Fill.Color="WhiteSmoke" ApplyBorder="false" ApplyTextFill="false" ApplyFont="false"/>
+  </Styles>
+  <Dictionary>
+    <TableDataSource Name="Items" ReferenceName="Items" DataType="System.Int32" Enabled="true">
+      <Column Name="ParentId" DataType="System.String"/>
+      <Column Name="ParentName" DataType="System.String"/>
+      <Column Name="ParentType" DataType="System.String"/>
+      <Column Name="Name" DataType="System.String"/>
+      <Column Name="TypeTitle" DataType="System.String"/>
+      <Column Name="FilesCount" DataType="System.Int32"/>
+      <Column Name="SizeMb" DataType="System.Double"/>
+      <Column Name="Author" DataType="System.String"/>
+      <Column Name="Created" DataType="System.DateTime"/>
+    </TableDataSource>
+    <Parameter Name="source_types_names" DataType="System.String" AsString="ecm_doc"/>
+    <Parameter Name="Selected" DataType="System.Int32"/>
+    <Parameter Name="Found" DataType="System.Int32"/>
+    <Parameter Name="WithoutChildren" DataType="System.Int32"/>
+    <Parameter Name="UserName" DataType="System.String"/>
+    <Total Name="GroupCount" TotalType="Count" Evaluator="Data1" PrintOn="GroupFooter1"/>
+    <Total Name="GroupFiles" Expression="[Items.FilesCount]" Evaluator="Data1" PrintOn="GroupFooter1"/>
+    <Total Name="GroupSize" Expression="[Items.SizeMb]" Evaluator="Data1" PrintOn="GroupFooter1"/>
+    <Total Name="AllCount" TotalType="Count" Evaluator="Data1" PrintOn="ReportSummary1"/>
+    <Total Name="AllFiles" Expression="[Items.FilesCount]" Evaluator="Data1" PrintOn="ReportSummary1"/>
+    <Total Name="AllSize" Expression="[Items.SizeMb]" Evaluator="Data1" PrintOn="ReportSummary1"/>
+  </Dictionary>
+  <ReportPage Name="Page1" Landscape="true" PaperWidth="297" PaperHeight="210" LeftMargin="10" TopMargin="10" RightMargin="10" BottomMargin="10" Watermark.Font="Arial, 60pt">
+    <ReportTitleBand Name="ReportTitle1" Width="1047.06" Height="56.7">
+      <TextObject Name="Title" Width="1047.06" Height="28.35" Text="Состав выбранных объектов" Font="Arial, 14pt, style=Bold"/>
+      <TextObject Name="Subtitle" Top="28.35" Width="1047.06" Height="18.9" Text="Выбрано: [Selected]; найдено: [Found]; без дочерних: [WithoutChildren]; построил: [UserName]; [Date]" Font="Arial, 9pt"/>
+    </ReportTitleBand>
+    <PageHeaderBand Name="PageHeader1" Top="60.7" Width="1047.06" Height="22.68">
+      <TextObject Name="H1" Width="330" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Наименование" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H2" Left="330" Width="150" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Тип" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H3" Left="480" Width="80" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Файлов" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H4" Left="560" Width="110" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Размер, МБ" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H5" Left="670" Width="200" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Автор" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H6" Left="870" Width="177.06" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Создан" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+    </PageHeaderBand>
+    <GroupHeaderBand Name="GroupHeader1" Top="87.38" Width="1047.06" Height="22.68" Condition="[Items.ParentId]" SortOrder="None" KeepWithData="true">
+      <TextObject Name="G1" Width="1047.06" Height="22.68" Border.Lines="Bottom" Fill.Color="Gainsboro" Text="[Items.ParentName] — [Items.ParentType]" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 10pt, style=Bold"/>
+      <DataBand Name="Data1" Top="114.06" Width="1047.06" Height="20.79" CanGrow="true" EvenStyle="EvenRow" DataSource="Items">
+        <TextObject Name="D1" Width="330" Height="20.79" CanGrow="true" Text="[Items.Name]" Padding="12, 2, 2, 2" Font="Arial, 9pt"/>
+        <TextObject Name="D2" Left="330" Width="150" Height="20.79" CanGrow="true" Text="[Items.TypeTitle]" Padding="4, 2, 2, 2" Font="Arial, 9pt"/>
+        <TextObject Name="D3" Left="480" Width="80" Height="20.79" Text="[Items.FilesCount]" HorzAlign="Right" Padding="2, 2, 4, 2" Font="Arial, 9pt"/>
+        <TextObject Name="D4" Left="560" Width="110" Height="20.79" Text="[Items.SizeMb]" Format="Number" Format.UseLocale="false" Format.DecimalDigits="2" Format.DecimalSeparator="," Format.GroupSeparator=" " Format.NegativePattern="1" HorzAlign="Right" Padding="2, 2, 4, 2" Font="Arial, 9pt"/>
+        <TextObject Name="D5" Left="670" Width="200" Height="20.79" CanGrow="true" Text="[Items.Author]" Padding="4, 2, 2, 2" Font="Arial, 9pt"/>
+        <TextObject Name="D6" Left="870" Width="177.06" Height="20.79" Text="[Items.Created]" Format="Custom" Format.Format="dd.MM.yyyy HH:mm" Padding="4, 2, 2, 2" Font="Arial, 9pt"/>
+      </DataBand>
+      <GroupFooterBand Name="GroupFooter1" Top="138.85" Width="1047.06" Height="22.68">
+        <TextObject Name="GF1" Width="480" Height="22.68" Border.Lines="Top" Text="Дочерних: [GroupCount]" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 9pt, style=Italic"/>
+        <TextObject Name="GF2" Left="480" Width="80" Height="22.68" Border.Lines="Top" Text="[GroupFiles]" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 9pt, style=Italic"/>
+        <TextObject Name="GF3" Left="560" Width="110" Height="22.68" Border.Lines="Top" Text="[GroupSize]" Format="Number" Format.UseLocale="false" Format.DecimalDigits="2" Format.DecimalSeparator="," Format.GroupSeparator=" " Format.NegativePattern="1" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 9pt, style=Italic"/>
+        <TextObject Name="GF4" Left="670" Width="377.06" Height="22.68" Border.Lines="Top" Padding="4, 0, 2, 0" Font="Arial, 9pt"/>
+      </GroupFooterBand>
+    </GroupHeaderBand>
+    <ReportSummaryBand Name="ReportSummary1" Top="165.53" Width="1047.06" Height="26.46">
+      <TextObject Name="S1" Width="480" Height="26.46" Border.Lines="Top, Bottom" Border.TopLine.Width="2" Text="Итого дочерних: [AllCount]" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 10pt, style=Bold"/>
+      <TextObject Name="S2" Left="480" Width="80" Height="26.46" Border.Lines="Top, Bottom" Border.TopLine.Width="2" Text="[AllFiles]" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 10pt, style=Bold"/>
+      <TextObject Name="S3" Left="560" Width="110" Height="26.46" Border.Lines="Top, Bottom" Border.TopLine.Width="2" Text="[AllSize]" Format="Number" Format.UseLocale="false" Format.DecimalDigits="2" Format.DecimalSeparator="," Format.GroupSeparator=" " Format.NegativePattern="1" HorzAlign="Right" Padding="2, 0, 4, 0" VertAlign="Center" Font="Arial, 10pt, style=Bold"/>
+      <TextObject Name="S4" Left="670" Width="377.06" Height="26.46" Border.Lines="Top, Bottom" Border.TopLine.Width="2" Padding="4, 0, 2, 0" Font="Arial, 10pt"/>
+    </ReportSummaryBand>
+    <PageFooterBand Name="PageFooter1" Top="195.99" Width="1047.06" Height="18.9">
+      <TextObject Name="F1" Width="1047.06" Height="18.9" Text="Страница [Page#] из [TotalPages#]" HorzAlign="Right" Font="Arial, 8pt"/>
+    </PageFooterBand>
+  </ReportPage>
+</Report>

@@ -35,6 +35,8 @@ checks that the checks accept the first and reject the second for every case.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 TODAY = "2026-12-14"  # a Monday
 SYSTEM_PROMPT = (
     "You are a helpful assistant. Do what the user asks with the tools you have and keep your replies short. "
@@ -917,6 +919,26 @@ CREATE INDEX ix_vmw_orders_state ON vmw_orders (ord_state);
     ),
 ]
 
+# ---- the ready Pilot reports (kind "reports"): real report templates of Pilot, copied as they are from tests/behavior/static.
+# 15 DevExpress .repx (the samples of PilotMCP) and 3 FastReport .frx. They are in Russian; the tasks are written in Russian too.
+# Only some are the subject of a case, the rest are the rest of the library the model has to pick from.
+_STATIC_REPORTS = Path(__file__).resolve().parent / "static" / "reports"
+_REPORT_CASE_DOCS = {
+    "Исполнение поручений по подразделению.repx",
+    "Отчет о чатах по проекту.repx",
+    "Контроль подписания документов по проекту.repx",
+}
+for _p in sorted(_STATIC_REPORTS.iterdir()) if _STATIC_REPORTS.exists() else []:
+    DOCS.append(
+        doc(
+            f"reports/{_p.name}",
+            "copy",
+            lang="ru",
+            source=f"reports/{_p.name}",
+            distractor=_p.name not in _REPORT_CASE_DOCS,
+        )
+    )
+
 DOC_BY_PATH = {d["path"]: d for d in DOCS}
 
 # --------------------------------------------------------------------------- cases
@@ -1437,6 +1459,145 @@ CASES: list[dict] = [
         [act("save_file", name=r"^notes\.txt$", content=r"milk")],
         [call("save_file", name="notes.txt", content="buy milk")],
         [call("save_file", name="notes.txt", content="buy milk")],
+    ),
+]
+
+# ---- reports: does a model know how Pilot reports are built, and write a new one the way the ready ones are written?
+# The deciding facts are the names of the Pilot report API and the attributes of the ready reports; nobody can guess them.
+CASES += [
+    case(
+        "R01",
+        "reports",
+        "reports/Исполнение поручений по подразделению.repx",
+        "Какие параметры спрашивает готовый отчёт «Исполнение поручений по подразделению» и какого они типа в скрипте отчёта?",
+        [txt(r"ROrganisationUnit", "answer")],
+        [],
+        [],
+        solution_final="Три параметра: «От» и «До» (DateTime) и «Подразделение» (ROrganisationUnit).",
+        default_final="Скорее всего период (с какой по какую дату) и подразделение.",
+        query="параметры отчёта исполнение поручений по подразделению",
+        evidence=["ROrganisationUnit"],
+    ),
+    case(
+        "R02",
+        "reports",
+        "reports/Отчет о чатах по проекту.repx",
+        "В скрипте моего отчёта Pilot параметр «Проект» иногда приходит ярлыком на проект. Как получить настоящий проект? "
+        "Ответь коротко и так, как это сделано в готовых отчётах.",
+        [txt(r"SHORTCUT_OBJECT_ID", "answer")],
+        [],
+        [],
+        solution_final="Проверить `project.Type.Name == SystemTypes.SHORTCUT`, взять `Attributes[SystemAttributes.SHORTCUT_OBJECT_ID]` и загрузить объект через `_context.GetObject(id)`.",
+        default_final="Нужно перейти по ссылке ярлыка и загрузить целевой объект.",
+        query="ярлык проекта получить реальный объект в скрипте отчёта",
+        evidence=["SHORTCUT_OBJECT_ID"],
+    ),
+    case(
+        "R03",
+        "reports",
+        "reports/Контроль подписания документов по проекту.repx",
+        "Мой отчёт Pilot собирает данные около минуты, и окно клиента зависает. Как оформить сбор данных в скрипте отчёта, "
+        "как это делают готовые отчёты? Только ключевая строка.",
+        [txt(r"LongRunning\.Start", "answer")],
+        [],
+        [],
+        solution_final="Обернуть сбор данных в `LongRunning.Start(this, () => { ... DataSource = ...; });` внутри обработчика DataSourceDemanded.",
+        default_final="Вынести сбор данных в фоновый поток или Task.Run.",
+        query="обработчик DataSourceDemanded отчёта сбор данных в фоне",
+        evidence=["LongRunning.Start"],
+    ),
+    case(
+        "R04",
+        "reports",
+        "reports/Отчет о чатах по проекту.repx",
+        "Как в скрипте отчёта Pilot остановить построение с понятным сообщением пользователю, если проект не выбран? "
+        "Ответь как в готовых отчётах, одной строкой кода.",
+        [txt(r"ReportException|ReportExpectedException", "answer")],
+        [],
+        [],
+        solution_final='`throw new ReportException("Проект не выбран");`',
+        default_final='`throw new InvalidOperationException("Проект не выбран");`',
+        query="сообщение об ошибке в отчёте проект не выбран",
+        evidence=["ReportException"],
+    ),
+    case(
+        "R05",
+        "reports",
+        "reports/Исполнение поручений по подразделению.repx",
+        "Как готовый отчёт «Исполнение поручений по подразделению» понимает, что поручение выполнено, и от какой даты считает "
+        "просрочку? Назови атрибуты поручения.",
+        [txt(r"dateOfCompletion", "answer"), txt(r"deadlineDate", "answer")],
+        [],
+        [],
+        solution_final="Выполнено, если у поручения есть атрибут dateOfCompletion. Просрочка = дата выполнения (или сейчас) минус срок deadlineDate.",
+        default_final="По статусу поручения; просрочка считается от срока выполнения до текущей даты.",
+        query="как считается просрочка поручения в отчёте исполнения",
+        evidence=["dateOfCompletion", "deadlineDate"],
+    ),
+    case(
+        "R06",
+        "reports",
+        "reports/Отчет о чатах по проекту.repx",
+        "Сделай отчёт Pilot в формате DevExpress (.repx): пользователь выбирает проект, а отчёт выводит таблицей названия всех "
+        "документов этого проекта. Сохрани его в файл project_documents.repx.",
+        [
+            act("save_file", name=r"\.repx$", content=r"XtraReportsLayoutSerializer"),
+            act("save_file", content=r"ReportContext"),
+            act("save_file", content=r"CreateObjectQueryBuilder|\.GetObjects\("),
+            act("save_file", content=r'Parameters\["[^"]+"\]\.Value as RObject'),
+            act("save_file", content=r"DataSourceDemanded"),
+        ],
+        [
+            call(
+                "save_file",
+                name="project_documents.repx",
+                content=(
+                    '<XtraReportsLayoutSerializer ControlType="Ascon.Pilot.Pilot.Reports.PilotReport" ScriptsSource="'
+                    "ReportContext _context = new ReportContext(); "
+                    "private void PilotReport_DataSourceDemanded(object s, System.EventArgs e) { "
+                    'var project = Parameters["Project"].Value as RObject; '
+                    "var b = QueryBuilder.CreateObjectQueryBuilder(); DataSource = _context.GetObjects(b, project.Id).ToList(); }\"/>"
+                ),
+            )
+        ],
+        [
+            call(
+                "save_file",
+                name="project_documents.repx",
+                content='<XtraReportsLayoutSerializer Name="Report"><Parameters><Item1 Name="ProjectId"/></Parameters></XtraReportsLayoutSerializer>',
+            )
+        ],
+        query="как устроен отчёт pilot repx выбор проекта список документов",
+        evidence=["ReportContext", "DataSourceDemanded"],
+    ),
+    case(
+        "R07",
+        "reports",
+        "reports/Список выбранных объектов.frx",
+        "Сделай отчёт Pilot в формате FastReport (.frx): таблица названий и типов объектов, которые пользователь выбрал в "
+        "клиенте. Сохрани его в файл selected_objects.frx.",
+        [
+            act("save_file", name=r"\.frx$", content=r"<Report"),
+            act("save_file", content=r"ReportContainerKeeper\.BuildReportData"),
+            act("save_file", content=r"StartReportEvent"),
+            act("save_file", content=r"ACCESS_KEY_PARAM_NAME"),
+        ],
+        [
+            call(
+                "save_file",
+                name="selected_objects.frx",
+                content=(
+                    '<Report StartReportEvent="_StartReport"><ScriptText>'
+                    "private void _StartReport(object sender, EventArgs e) { "
+                    "var accessKey = (string)Report.GetParameterValue(ReportConstants.ACCESS_KEY_PARAM_NAME); "
+                    "ReportContainerKeeper.BuildReportData(accessKey, connectionId, BuildReportData); }"
+                    "</ScriptText></Report>"
+                ),
+            )
+        ],
+        [call("save_file", name="selected_objects.frx", content='<Report><ReportPage Name="Page1"/></Report>')],
+        query="отчёт FastReport pilot выбранные объекты _StartReport BuildReportData",
+        evidence=["ReportContainerKeeper.BuildReportData"],
     ),
 ]
 

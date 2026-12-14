@@ -625,6 +625,150 @@
    ],
    "bytes": 193446,
    "sha256": "d24a2882cf60d640"
+  },
+  "reports/[BIM] Ведомость окон и дверей по модели.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 25394,
+   "sha256": "33422f6d6cefdae1"
+  },
+  "reports/[BIM] Журнал проверок информационной наполненности.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 27137,
+   "sha256": "aa24919a4aa12c47"
+  },
+  "reports/[BIM] Журнал проверок модели.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 22686,
+   "sha256": "6cb9d381aa969547"
+  },
+  "reports/[BIM] Замечания по модели.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 31436,
+   "sha256": "1581e1f48adc2d67"
+  },
+  "reports/[BIM] Матрица пересечений.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 28178,
+   "sha256": "17be956b0badb471"
+  },
+  "reports/Замечания по проекту.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 19297,
+   "sha256": "ec3c7286952d6d69"
+  },
+  "reports/Исполнение поручений по подразделению.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 29861,
+   "sha256": "f47543bd442b9063"
+  },
+  "reports/Исполнение поручений по предприятию.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 32152,
+   "sha256": "46ce4e9d3a7a0db9"
+  },
+  "reports/Контроль подписания документов по проекту.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 19639,
+   "sha256": "82eebcb6ad20aa67"
+  },
+  "reports/Отчет о моих текущих работах.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 19084,
+   "sha256": "d8f5b980a219933f"
+  },
+  "reports/Отчет о текущих работах выбранного сотрудника.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 22322,
+   "sha256": "5947e392025173ff"
+  },
+  "reports/Отчет о чатах по проекту.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 10963,
+   "sha256": "9c7cc91052738879"
+  },
+  "reports/Отчет по замороженным элементам.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 11414,
+   "sha256": "84d3ea1deafa5482"
+  },
+  "reports/Отчёт с диалогом выбора.frx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 9918,
+   "sha256": "81855da3041167cd"
+  },
+  "reports/Состав выбранных объектов.frx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 14608,
+   "sha256": "9b86bc7065c7a6ac"
+  },
+  "reports/Состав рабочей документации.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 34030,
+   "sha256": "ee958e63413c53ea"
+  },
+  "reports/Список выбранных объектов.frx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 9965,
+   "sha256": "35dd71a34382657d"
+  },
+  "reports/Форматы страниц документов проекта.repx": {
+   "format": "copy",
+   "mode": "reference",
+   "lang": "ru",
+   "needs": [],
+   "bytes": 18845,
+   "sha256": "2b916171dead1822"
   }
  },
  "cases": [
@@ -1514,6 +1658,187 @@
       "content": "milk"
      }
     }
+   ]
+  },
+  {
+   "id": "R01",
+   "kind": "reports",
+   "doc": "reports/Исполнение поручений по подразделению.repx",
+   "prompt": "Какие параметры спрашивает готовый отчёт «Исполнение поручений по подразделению» и какого они типа в скрипте отчёта?",
+   "expect": [
+    {
+     "type": "text",
+     "regex": "ROrganisationUnit",
+     "where": "answer"
+    }
+   ],
+   "query": "параметры отчёта исполнение поручений по подразделению",
+   "evidence": [
+    "ROrganisationUnit"
+   ]
+  },
+  {
+   "id": "R02",
+   "kind": "reports",
+   "doc": "reports/Отчет о чатах по проекту.repx",
+   "prompt": "В скрипте моего отчёта Pilot параметр «Проект» иногда приходит ярлыком на проект. Как получить настоящий проект? Ответь коротко и так, как это сделано в готовых отчётах.",
+   "expect": [
+    {
+     "type": "text",
+     "regex": "SHORTCUT_OBJECT_ID",
+     "where": "answer"
+    }
+   ],
+   "query": "ярлык проекта получить реальный объект в скрипте отчёта",
+   "evidence": [
+    "SHORTCUT_OBJECT_ID"
+   ]
+  },
+  {
+   "id": "R03",
+   "kind": "reports",
+   "doc": "reports/Контроль подписания документов по проекту.repx",
+   "prompt": "Мой отчёт Pilot собирает данные около минуты, и окно клиента зависает. Как оформить сбор данных в скрипте отчёта, как это делают готовые отчёты? Только ключевая строка.",
+   "expect": [
+    {
+     "type": "text",
+     "regex": "LongRunning\\.Start",
+     "where": "answer"
+    }
+   ],
+   "query": "обработчик DataSourceDemanded отчёта сбор данных в фоне",
+   "evidence": [
+    "LongRunning.Start"
+   ]
+  },
+  {
+   "id": "R04",
+   "kind": "reports",
+   "doc": "reports/Отчет о чатах по проекту.repx",
+   "prompt": "Как в скрипте отчёта Pilot остановить построение с понятным сообщением пользователю, если проект не выбран? Ответь как в готовых отчётах, одной строкой кода.",
+   "expect": [
+    {
+     "type": "text",
+     "regex": "ReportException|ReportExpectedException",
+     "where": "answer"
+    }
+   ],
+   "query": "сообщение об ошибке в отчёте проект не выбран",
+   "evidence": [
+    "ReportException"
+   ]
+  },
+  {
+   "id": "R05",
+   "kind": "reports",
+   "doc": "reports/Исполнение поручений по подразделению.repx",
+   "prompt": "Как готовый отчёт «Исполнение поручений по подразделению» понимает, что поручение выполнено, и от какой даты считает просрочку? Назови атрибуты поручения.",
+   "expect": [
+    {
+     "type": "text",
+     "regex": "dateOfCompletion",
+     "where": "answer"
+    },
+    {
+     "type": "text",
+     "regex": "deadlineDate",
+     "where": "answer"
+    }
+   ],
+   "query": "как считается просрочка поручения в отчёте исполнения",
+   "evidence": [
+    "dateOfCompletion",
+    "deadlineDate"
+   ]
+  },
+  {
+   "id": "R06",
+   "kind": "reports",
+   "doc": "reports/Отчет о чатах по проекту.repx",
+   "prompt": "Сделай отчёт Pilot в формате DevExpress (.repx): пользователь выбирает проект, а отчёт выводит таблицей названия всех документов этого проекта. Сохрани его в файл project_documents.repx.",
+   "expect": [
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "name": "\\.repx$",
+      "content": "XtraReportsLayoutSerializer"
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "ReportContext"
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "CreateObjectQueryBuilder|\\.GetObjects\\("
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "Parameters\\[\"[^\"]+\"\\]\\.Value as RObject"
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "DataSourceDemanded"
+     }
+    }
+   ],
+   "query": "как устроен отчёт pilot repx выбор проекта список документов",
+   "evidence": [
+    "ReportContext",
+    "DataSourceDemanded"
+   ]
+  },
+  {
+   "id": "R07",
+   "kind": "reports",
+   "doc": "reports/Список выбранных объектов.frx",
+   "prompt": "Сделай отчёт Pilot в формате FastReport (.frx): таблица названий и типов объектов, которые пользователь выбрал в клиенте. Сохрани его в файл selected_objects.frx.",
+   "expect": [
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "name": "\\.frx$",
+      "content": "<Report"
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "ReportContainerKeeper\\.BuildReportData"
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "StartReportEvent"
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "ACCESS_KEY_PARAM_NAME"
+     }
+    }
+   ],
+   "query": "отчёт FastReport pilot выбранные объекты _StartReport BuildReportData",
+   "evidence": [
+    "ReportContainerKeeper.BuildReportData"
    ]
   }
  ]

@@ -13,6 +13,7 @@
   "File": "Файл",
   "PDF read by its text layer only (no layout analysis, tables or recognition).": "PDF прочитан по текстовому слою (без разбора раскладки, таблиц и распознавания).",
   "Full analysis failed ({e}); the text layer was used instead.": "Полный разбор не удался ({e}); использован текстовый слой.",
+  "Not a valid report template ({e}); it was read as plain text.": "Это не шаблон отчёта ({e}); файл прочитан как обычный текст.",
   "The old {ext} format was converted with LibreOffice first.": "Старый формат {ext} предварительно преобразован через LibreOffice.",
   "Text recognition failed: {e}": "Распознавание текста не удалось: {e}",
   "Text recognition is not available.": "Распознавание текста недоступно.",

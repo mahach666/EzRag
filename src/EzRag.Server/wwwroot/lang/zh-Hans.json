@@ -13,6 +13,7 @@
   "File": "文件",
   "PDF read by its text layer only (no layout analysis, tables or recognition).": "PDF 仅按文本层读取（未进行版面分析、表格或文字识别）。",
   "Full analysis failed ({e}); the text layer was used instead.": "完整分析失败（{e}）；已改用文本层。",
+  "Not a valid report template ({e}); it was read as plain text.": "不是有效的报表模板（{e}），已按纯文本读取。",
   "The old {ext} format was converted with LibreOffice first.": "旧格式 {ext} 已先用 LibreOffice 转换。",
   "Text recognition failed: {e}": "文字识别失败：{e}",
   "Text recognition is not available.": "文字识别不可用。",

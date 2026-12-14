@@ -6,6 +6,43 @@ tag, so write it for people who read only that.
 
 ## [Unreleased]
 
+Found by the behaviour tests (a real model working through 42 tasks against a library of 37 files).
+
+### Fixed
+
+- A picture in a Word, PowerPoint, Excel or OpenDocument file was lost when no vision model was set: it had no text, so it got no
+  fragment, and nothing told the model it existed. It now gets a fragment of its own (the file, and what the document says just
+  before it, for example "the code is in the screenshot below") with the picture attached, so a search finds it and `get_image`
+  shows it. Logos and bullets (under 64 pixels) are skipped, at most 40 pictures per file are named. A vision model still replaces
+  this text with a real description.
+- A word written with a hyphen and the same word written together did not find each other: a document saying "e-mail" was not found
+  by a search for "email" (and the other way round). Hyphenated words are now also indexed written together, so "e-mail", "email",
+  "on-line" and "online" all match. Codes such as `21.101-2020` and section marks such as "A-A" are left alone.
+
+- A search result showed the first 1,200 characters of a fragment, but a fragment can be 2,000 to 4,500 characters (a long table, a
+  page of code), and the words that made it a hit are often further down: a model asking how a script does something got the
+  imports. The MCP `search` now shows the stretch of whole lines that has the most of the question's words, with "…" where
+  something was left out. A fragment that fits is shown whole, as before.
+- Pieces of code were cut by lines only (90 lines), so a script with long lines made a huge fragment. They are cut by size too
+  (about 2,200 characters, like text).
+
+### Added
+
+- Report templates of Pilot (`.repx` of DevExpress XtraReports and `.frx` of FastReport) have their own reader. Before, they were
+  read as plain XML: the whole C# script sat in one attribute with every line break written as `&#xD;&#xA;`, a fragment could start in
+  the middle of a method, and 15% of the indexed text of a set of real reports was escapes and layout noise. Now a report gets an
+  outline (parameters with their types, calculated fields, data members, bands, the texts and field bindings of the page, event
+  handlers, the methods of the script) and then its script as readable code. Fifteen real reports went from 214 fragments and 408,000
+  characters to 93 fragments and 161,000, with no escapes. A file that is not valid XML is still indexed as text, with a note. Such
+  files are read again once, on the next start.
+- `scripts/reports_retrieval.py` and the `reports` cases of the behaviour tests (see `tests/behavior/README.md`).
+
+### Changed
+
+- Files indexed by an older version are indexed again automatically when the server starts (from the cached reading: nothing is
+  read from scratch and Docling is not called; only the fragments, the search words and, with an embeddings model, the vectors are
+  made again). The database remembers its revision, so this happens once per upgrade.
+
 ## [0.2.0] - 2026-12-14
 
 Rules for models, and fixes found by a live check of the picture descriptions with a real vision model (a 3B local model).

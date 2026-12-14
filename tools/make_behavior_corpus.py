@@ -570,6 +570,9 @@ def render(d: dict, dest: Path, profile: Path, dwg_tool: str | None) -> bool:
         write_dxf(dest, d)
     elif fmt == "dwg":
         return build_dwg(dest, d, dwg_tool)
+    elif fmt == "copy":
+        # a file that is not generated: a real one, kept as it is under tests/behavior/static (the ready Pilot reports)
+        shutil.copyfile(ROOT / "tests" / "behavior" / "static" / d["source"], dest)
     else:
         raise ValueError(f"unknown format {fmt} for {d['path']}")
     return True
