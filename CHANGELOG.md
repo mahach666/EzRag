@@ -6,6 +6,11 @@ tag, so write it for people who read only that.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+Rules for models, and fixes found by a live check of the picture descriptions with a real vision model (a 3B local model).
+There was no 0.1.1 release: its changes are in this version.
+
 ### Added
 
 - Every file has a mode: **Reference** (default, found by search) or **Rule (always)**. The text of the rule files goes to the
@@ -18,10 +23,6 @@ tag, so write it for people who read only that.
 - The usage notes sent to MCP clients say that the library is the primary source and wins over the model's own knowledge, and
   that rules apply to every action and answer, not only to questions.
 
-## [0.1.1] - 2026-12-14
-
-Found by a live check of the picture descriptions with a real vision model (a 3B local model).
-
 ### Fixed
 
 - Descriptions of pictures were written in English for Russian drawings: small models ignore "the language of the text in the
@@ -33,7 +34,6 @@ Found by a live check of the picture descriptions with a real vision model (a 3B
   read again from scratch. Turning the vision model or its two switches on or off now reads PDFs again on the next Index.
 - A CAD sheet saved as PDF has a text layer, so it counted as a readable page and got no picture and no description. Pages that
   are mostly vector lines are now drawn and described like the pictures of DXF files (with a vision model set).
-
 - While Docling was converting a file, EzRag asked for its status in a tight loop when the service answered at once (about 16,000
   requests and 4 MB of log in a minute for four documents). There is now a pause between the checks (0.5 s, growing to 3 s), and
   the compose file keeps at most three 10 MB log files per container.
