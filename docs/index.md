@@ -8,7 +8,8 @@ A small self-hosted RAG server for your own documents. Drop files on a web page,
 - **Ten interface languages.** English, Russian, Spanish, Portuguese, French, German, Italian, Simplified Chinese, Japanese and Korean (see [Languages](languages.md)).
 - **Russian and English documents out of the box.** Keyword search stems both languages, text recognition is Tesseract with `rus+eng`, and standard numbers such as `GOST R 21.101-2020` are searchable as one token or by parts.
 - **Hybrid search.** Keywords (SQLite FTS5) and meaning (embeddings) merged by reciprocal rank fusion. It also works with no embedding model configured: you get keyword search and a note on the Files page.
-- **One address for models.** MCP over HTTP at `/mcp` with the tools `search`, `read_file`, `list_files` and `get_image` (returns the picture itself). A REST API sits next to it.
+- **One address for models.** MCP over HTTP at `/mcp` with the tools `search`, `read_file`, `list_files`, `get_image` (returns the picture itself) and `get_rules`. A REST API sits next to it.
+- **Rules and reference documents.** A file marked *Rule (always)* is handed to the model at the start of every session, without a search; every other file is found by search. See [Rules and reference documents](rules.md).
 - **Built on .NET 10.** ASP.NET Core, the official C# MCP SDK, SQLite. No external database.
 
 ## Install

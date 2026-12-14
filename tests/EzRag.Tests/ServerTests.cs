@@ -293,7 +293,7 @@ public class McpTests(ServerFixture fx) : IClassFixture<ServerFixture>
     }
 
     [Fact]
-    public async Task The_four_read_only_tools_are_listed_with_descriptions()
+    public async Task The_read_only_tools_are_listed_with_descriptions()
     {
         await using var client = await ConnectAsync();
         var tools = await client.ListToolsAsync();
@@ -301,7 +301,9 @@ public class McpTests(ServerFixture fx) : IClassFixture<ServerFixture>
         Assert.Equal(["file", "page", "offset", "max_chars"], parameters["read_file"]);
         Assert.Equal(["chunk_id", "file", "page"], parameters["get_image"]);
         Assert.Equal(["query", "limit", "file", "kind"], parameters["search"]);
-        Assert.Equal(["get_image", "list_files", "read_file", "search"], tools.Select(t => t.Name).Order().ToArray());
+        Assert.Equal(["max_chars"], parameters["get_rules"]);
+        Assert.Equal(["get_image", "get_rules", "list_files", "read_file", "search"], tools.Select(t => t.Name).Order().ToArray());
+        Assert.All(tools, t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
         Assert.All(tools, t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
         Assert.Contains("Private document library", client.ServerInstructions);
         var search = tools.Single(t => t.Name == "search");

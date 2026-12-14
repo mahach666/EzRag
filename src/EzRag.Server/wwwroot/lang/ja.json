@@ -158,5 +158,15 @@
   "Languages (comma separated)": "言語（カンマ区切り）",
   "General": "一般",
   "Index right after upload": "アップロード直後にインデックス作成",
-  "Save": "保存"
+  "Save": "保存",
+  "Mode": "モード",
+  "Reference": "参照",
+  "Rule (always)": "ルール（常時）",
+  "Mode of selected ({n})": "選択項目のモード（{n}）",
+  "Upload as rules": "ルールとしてアップロード",
+  "Rule files go to the AI at the start of every session, without a search. Other files are found by search.": "ルールファイルは、検索なしで毎回のセッション開始時にAIへ渡されます。その他のファイルは検索で見つかります。",
+  "Rules: {files} file(s), {chars} characters. AI clients get them at the start of every session, without a search.": "ルール：{files} 件のファイル、{chars} 文字。AIクライアントは検索なしで毎回のセッション開始時に受け取ります。",
+  "The rules are longer than {limit} characters, so these files are not delivered by default: {names}. Shorten them or make them reference documents.": "ルールが {limit} 文字を超えているため、次のファイルは既定では渡されません：{names}。短くするか、参照ドキュメントにしてください。",
+  "Rule files that are not indexed yet are not delivered: {names}. Press Index.": "まだインデックスされていないルールファイルは渡されません：{names}。「インデックス作成」を押してください。",
+  "get_rules: the standing rules, read first in every session": "get_rules：常設ルール。各セッションで最初に読み込まれます"
 }

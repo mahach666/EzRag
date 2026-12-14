@@ -158,5 +158,15 @@
   "Languages (comma separated)": "Idiomas (separados por comas)",
   "General": "General",
   "Index right after upload": "Indexar justo después de subir",
-  "Save": "Guardar"
+  "Save": "Guardar",
+  "Mode": "Modo",
+  "Reference": "Referencia",
+  "Rule (always)": "Regla (siempre)",
+  "Mode of selected ({n})": "Modo de lo seleccionado ({n})",
+  "Upload as rules": "Subir como reglas",
+  "Rule files go to the AI at the start of every session, without a search. Other files are found by search.": "Los archivos de reglas llegan a la IA al inicio de cada sesión, sin búsqueda. Los demás archivos se encuentran con la búsqueda.",
+  "Rules: {files} file(s), {chars} characters. AI clients get them at the start of every session, without a search.": "Reglas: {files} archivo(s), {chars} caracteres. Los clientes de IA las reciben al inicio de cada sesión, sin búsqueda.",
+  "The rules are longer than {limit} characters, so these files are not delivered by default: {names}. Shorten them or make them reference documents.": "Las reglas superan los {limit} caracteres, por eso estos archivos no se entregan por defecto: {names}. Acórtelos o conviértalos en documentos de referencia.",
+  "Rule files that are not indexed yet are not delivered: {names}. Press Index.": "Los archivos de reglas que aún no están indexados no se entregan: {names}. Pulse «Indexar».",
+  "get_rules: the standing rules, read first in every session": "get_rules: las reglas permanentes, se leen primero en cada sesión"
 }
