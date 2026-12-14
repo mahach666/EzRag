@@ -256,4 +256,73 @@ public class IndexingTests
         var chunk = core.Db.FileChunks(id).Single();
         Assert.Null(core.ChunkImage(chunk.Id));
     }
+
+    [Fact]
+    public async Task Pictures_of_a_russian_drawing_are_described_in_russian_unless_a_language_is_chosen()
+    {
+        using var dir = new TempDir();
+        using var core = TestCore.Create(dir.Path);
+        var id = await TestCore.UploadAsync(core, "drawings/plan_floor1.dxf");
+        await TestCore.IndexAllAsync(core);
+        var figures = core.Db.FileChunks(id).Where(c => c.Kind == "figure").ToList();
+        Assert.NotEmpty(figures);
+        Assert.All(figures, f => Assert.Contains("language ru", f.Text));
+
+        // a fixed language wins over what the text suggests
+        core.Settings.Update(JsonNode.Parse("""{"vision":{"language":"de"}}""")!.AsObject());
+        core.Worker.Enqueue([id], forceReread: true);
+        await TestCore.WaitIdleAsync(core);
+        var german = core.Db.FileChunks(id).Where(c => c.Kind == "figure").ToList();
+        Assert.NotEmpty(german);
+        Assert.All(german, f => Assert.DoesNotContain("language", f.Text));
+    }
+
+    [Fact]
+    public async Task A_picture_without_any_text_leaves_the_language_to_the_model()
+    {
+        using var dir = new TempDir();
+        using var core = TestCore.Create(dir.Path);
+        var id = await TestCore.UploadAsync(core, "images/site_photo.jpg");
+        await TestCore.IndexAllAsync(core);
+        var figure = core.Db.FileChunks(id).First(c => c.Kind == "figure");
+        Assert.Contains("Test description", figure.Text);
+        Assert.DoesNotContain("language", figure.Text);
+    }
+
+    [Fact]
+    public async Task A_pdf_page_that_is_mostly_lines_gets_a_picture_and_a_description_even_with_a_text_layer()
+    {
+        using var dir = new TempDir();
+        using var core = TestCore.Create(dir.Path);
+        var sheet = await TestCore.UploadAsync(core, "pdf/drawing_sheet.pdf");
+        var text = await TestCore.UploadAsync(core, "pdf/standard_text.pdf");
+        await TestCore.IndexAllAsync(core);
+
+        var figure = Assert.Single(core.Db.FileChunks(sheet), c => c.Kind == "figure");
+        Assert.Equal(1, figure.PageFrom);
+        Assert.Contains("Test description of a figure", figure.Text);
+        Assert.Contains("language ru", figure.Text);
+        Assert.True(core.ChunkImage(figure.Id)!.Value.Data.Length > 1000);
+        // its own text stays searchable next to the picture
+        Assert.Contains(core.Db.FileChunks(sheet), c => c.Kind != "figure" && c.Text.Contains("Разрез 1-1"));
+        // an ordinary text page, even with a few rules, is not a drawing
+        Assert.DoesNotContain(core.Db.FileChunks(text), c => c.Kind == "figure");
+    }
+
+    [Fact]
+    public async Task Connecting_a_vision_model_later_gives_a_drawing_pdf_its_picture_without_a_reread_from_scratch()
+    {
+        using var dir = new TempDir();
+        using var core = TestCore.Create(dir.Path, fakeModels: false);
+        var sheet = await TestCore.UploadAsync(core, "pdf/drawing_sheet.pdf");
+        await TestCore.IndexAllAsync(core);
+        Assert.DoesNotContain(core.Db.FileChunks(sheet), c => c.Kind == "figure");
+
+        core.Settings.Update(JsonNode.Parse("""{"vision":{"enabled":true,"base_url":"fake:","model":"fake"}}""")!.AsObject());
+        core.Worker.Enqueue([sheet]);
+        await TestCore.WaitIdleAsync(core);
+        var figure = Assert.Single(core.Db.FileChunks(sheet), c => c.Kind == "figure");
+        Assert.Equal(1, figure.PageFrom);
+        Assert.NotNull(core.ChunkImage(figure.Id));
+    }
 }

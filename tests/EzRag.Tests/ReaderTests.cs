@@ -656,4 +656,22 @@ public class HubTests
         Assert.Contains("Таблица", text);
         Assert.Contains("Двутавр", text);
     }
+
+    [Theory]
+    [InlineData(24, 18, true)]
+    [InlineData(5000, 400, true)]
+    [InlineData(19, 0, false)]
+    [InlineData(11, 60, false)]
+    [InlineData(80, 500, false)]
+    public void A_pdf_page_is_a_drawing_when_it_has_many_paths_and_few_words(int paths, int words, bool drawing) =>
+        Assert.Equal(drawing, PdfTools.LooksLikeDrawing(paths, words));
+
+    [Fact]
+    public void Drawing_pages_are_found_in_the_corpus_pdfs()
+    {
+        Assert.Equal([1], PdfTools.DrawingPages(Paths.CorpusFile("pdf/drawing_sheet.pdf"), 20));
+        Assert.Empty(PdfTools.DrawingPages(Paths.CorpusFile("pdf/standard_text.pdf"), 20));
+        Assert.Empty(PdfTools.DrawingPages(Paths.CorpusFile("pdf/scan_2pages.pdf"), 20));
+        Assert.Empty(PdfTools.DrawingPages(Paths.CorpusFile("pdf/drawing_sheet.pdf"), 20, new HashSet<int> { 1 }));
+    }
 }

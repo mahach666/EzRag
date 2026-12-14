@@ -31,8 +31,17 @@ public sealed class VisionPromptTests
     public void A_chosen_language_is_named_in_the_prompt(string code, string name)
     {
         var prompt = VisionPrompts.Build("figure", code);
-        Assert.Contains($"Write in {name}, but copy text that is visible in the image exactly as it appears.", prompt);
+        // a small model must first say in full sentences what it sees, in the language that was asked for, and only then list labels
+        Assert.Contains($"Write your answer in {name}. First say in two or three full {name} sentences what kind of picture this is and what it shows.", prompt);
+        Assert.Contains("Then list every legible label, designation, dimension and number exactly as it appears.", prompt);
+        Assert.Contains("answer with one word: EMPTY", prompt);
         Assert.DoesNotContain("language of the text visible", prompt);
+        Assert.DoesNotMatch(@"\p{IsCyrillic}", prompt);
+
+        // a page is a transcription, the language only matters for what is not text
+        var page = VisionPrompts.Build("page", code);
+        Assert.Contains($"Write in {name}, but copy text that is visible in the image exactly as it appears.", page);
+        Assert.Contains("Transcribe", page);
     }
 
     [Theory]
@@ -69,4 +78,32 @@ public sealed class VisionPromptTests
         Assert.Contains("[figure] Section A-A", EzRag.Text.Chunker.EmbeddingText(figure, "plan.dxf"));
         Assert.Matches(new Regex(@"^[^\p{IsCyrillic}]*$"), EzRag.Text.Chunker.EmbeddingText(figure, "plan.dxf"));
     }
+
+    [Theory]
+    [InlineData("Разрез А-А. Фундаментная плита h=400. Масштаб 1:50. Жилой дом № 5", "ru")]
+    [InlineData("Шифр 21-ПЗ-АР Лист 3 Стадия Р Жилой дом № 5 Разрез 1-1 section A-A", "ru")]
+    [InlineData("基础平面图 比例 1:50 底板厚度 400 毫米 钢筋混凝土 施工说明 第三页", "zh-Hans")]
+    [InlineData("基礎平面図 縮尺 1:50 ひび割れ補修の施工説明書 ページ三 です。確認してください", "ja")]
+    [InlineData("기초 평면도 축척 1:50 바닥판 두께 400 밀리미터 철근 콘크리트 시공 설명", "ko")]
+    public void The_language_of_a_document_is_taken_from_its_own_text_when_one_script_dominates(string text, string expected) =>
+        Assert.Equal(expected, VisionPrompts.LanguageFromText(text));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Section A-A, scale 1:50, foundation slab h=400, sheet 3 of 12, residential building")]
+    [InlineData("Разрез")]
+    [InlineData("Schnitt A-A Fundamentplatte Maßstab 1:50 Wohnhaus Nr. 5 Blatt 3 von 12")]
+    public void Latin_text_and_short_text_leave_the_choice_to_the_model(string? text) =>
+        Assert.Null(VisionPrompts.LanguageFromText(text));
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("auto", true)]
+    [InlineData("klingon", true)]
+    [InlineData("de", false)]
+    [InlineData("ZH-HANS", false)]
+    public void Only_auto_and_unknown_values_follow_the_text(string? setting, bool auto) =>
+        Assert.Equal(auto, VisionPrompts.IsAuto(setting));
 }
