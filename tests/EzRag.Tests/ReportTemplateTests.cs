@@ -45,7 +45,7 @@ public class ReportTemplateTests
         Assert.Contains("<Scripts OnDataSourceDemanded=\"PilotReport_DataSourceDemanded\" />", outline);
 
         var xml = Skeleton(doc);
-        Assert.StartsWith("<XtraReportsLayoutSerializer ", xml);
+        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<XtraReportsLayoutSerializer ", xml);
         Assert.Contains("ScriptsSource=\"(the C# script", xml); // the name of the attribute, not its escaped value
         Assert.DoesNotContain("LongRunning", xml);
         Assert.Contains("<Scripts Ref=", xml);
@@ -66,10 +66,10 @@ public class ReportTemplateTests
     public void A_frx_shows_the_script_element_and_the_start_attribute()
     {
         var doc = ReportTemplateExtractor.Read(Paths.CorpusFile("reports/selected_objects_with_children.frx"), "selected");
-        Assert.Contains("stored in the element ScriptText of the root element Report", Overview(doc));
+        Assert.Contains("stored in the element ScriptText of the root element Report as XML-escaped text, not in a CDATA section", Overview(doc));
         var xml = Skeleton(doc);
         Assert.Contains("StartReportEvent=\"_StartReport\"", xml);
-        Assert.Contains("<ScriptText>(the C# script of the report, shown decoded as code)</ScriptText>", xml);
+        Assert.Contains("<ScriptText>(the C# script of the report as XML-escaped text, not a CDATA section; shown decoded as code)</ScriptText>", xml);
         Assert.Contains("<TableDataSource ", xml);
         Assert.Contains("<DataBand ", xml);
         Assert.DoesNotContain("BuildReportData", xml);

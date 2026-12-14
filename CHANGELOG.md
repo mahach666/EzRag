@@ -36,7 +36,9 @@ Found by the behaviour tests (a real model working through 42 tasks against a li
   with the layout left out: where the script lives, which attribute names its handlers, how bands and bindings are written) and then
   its script as readable code. A set of real reports went from 214 fragments and 408,000 characters to 93 fragments and 161,000, with
   no escapes (the skeleton adds about three small fragments to each report). The skeleton is there for a model that has to write a new template: in a real run it had the outline and the
-  code of the ready reports but invented the XML around the script, and the script never ran. A file that is not valid XML is still indexed as text, with a note. Such
+  code of the ready reports but invented the XML around the script, and the script never ran. The skeleton starts with the XML
+  declaration like every ready template, and says that a `.frx` keeps its script as escaped text: a model that wrapped it in a CDATA
+  section made FastReport refuse the file. A file that is not valid XML is still indexed as text, with a note. Such
   files are read again once, on the next start.
 - `scripts/reports_retrieval.py` and the `reports` cases of the behaviour tests (see `tests/behavior/README.md`).
 
