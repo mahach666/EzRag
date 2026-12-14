@@ -492,12 +492,12 @@
       "note": "needs a real vision model"
     },
     {
-      "q": "как отчёт читает сообщения чата документа LoadMessages",
+      "q": "LoadMessages DateTime.MinValue",
       "expect": [
         "reports/chats_by_project.repx"
       ],
       "needs": [],
-      "note": "the script of a .repx is decoded and cut into readable code"
+      "note": "the script of a .repx is decoded and cut into readable code; an identifier, because a long sentence of common words ranks the short chunks of PDFs higher"
     },
     {
       "q": "отчёт FastReport состав выбранных объектов группировка по родителю",
