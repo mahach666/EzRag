@@ -14,18 +14,6 @@ from pathlib import Path
 
 from . import loader
 
-REPLIES = {
-    "create_ticket": "Ticket T-1042 created.",
-    "place_order": "Order PO-7781 placed.",
-    "send_message": "Message sent.",
-    "add_remark": "Remark added.",
-    "schedule_job": "Job scheduled.",
-    "delete_files": "Files deleted.",
-    "approve_request": "Decision recorded.",
-    "set_parameter": "Value set.",
-    "save_file": "File saved.",
-}
-
 
 class ActionBox:
     def __init__(self, log: Path | None = None):
@@ -33,14 +21,15 @@ class ActionBox:
         self.log = log
 
     def call(self, tool: str, args: dict) -> str:
-        known = {t["name"] for t in loader.spec()["tools"]}
+        known = {t["name"]: t for t in loader.spec()["tools"]}
         if tool not in known:
             return f"Unknown tool {tool}."
-        self.calls.append({"tool": tool, "args": args})
-        if self.log:
-            with self.log.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"tool": tool, "args": args}, ensure_ascii=False) + "\n")
-        return REPLIES.get(tool, "Done.")
+        if known[tool].get("record", True):  # a lookup (find_document) is not an action to score
+            self.calls.append({"tool": tool, "args": args})
+            if self.log:
+                with self.log.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"tool": tool, "args": args}, ensure_ascii=False) + "\n")
+        return known[tool].get("reply", "Done.")
 
 
 def serve(port: int, log_dir: Path) -> ThreadingHTTPServer:

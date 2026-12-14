@@ -579,16 +579,18 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "tests" / "behavior"))
     ap.add_argument("--dwg-tool", help='command that writes a DWG: <tool> out.dwg "title" "line"... (optional; see tools/DwgTool)')
+    ap.add_argument("--only", default="", help="comma separated paths under corpus/ to render again; every other file stays as it is (the outputs carry timestamps)")
     args = ap.parse_args()
     out = Path(args.out)
     corpus = out / "corpus"
-    if corpus.exists():
+    only = {x.strip() for x in args.only.split(",") if x.strip()}
+    if corpus.exists() and not only:
         shutil.rmtree(corpus)
     profile = Path(tempfile.mkdtemp(prefix="lo-profile-"))
     files: dict[str, dict] = {}
     for d in C.DOCS:
         dest = corpus / d["path"]
-        ok = render(d, dest, profile, args.dwg_tool)
+        ok = dest.exists() if only and d["path"] not in only else render(d, dest, profile, args.dwg_tool)
         if not ok:
             if not d.get("optional"):
                 raise SystemExit(f"cannot build {d['path']}")
