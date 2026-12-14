@@ -50,6 +50,8 @@ jobs:
           dotnet src/EzRag.Server/bin/Release/net10.0/EzRag.dll > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/healthz && break; sleep 1; done
           python scripts/corpus_eval.py http://127.0.0.1:8765 ci-key --skip docling,vision,semantic
+      - name: Behaviour tests (the checks accept every intended solution and reject every default; no model needed)
+        run: python scripts/behavior_selftest.py
       - name: Server log
         if: always()
         run: tail -n 100 "$RUNNER_TEMP/server.log" || true

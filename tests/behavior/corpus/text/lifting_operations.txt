@@ -1,0 +1,5 @@
+LIFTING OPERATIONS
+
+The document owner reviews the content once a year and after every significant incident. Visitors are escorted at all times and wear the visitor badge issued at the gate.
+
+LIFT-5: Crane lifts are not booked when the forecast 10-minute mean wind speed is above 7 m/s. Lifts already started are completed only if the wind has not passed that limit.

@@ -245,6 +245,12 @@ python scripts/corpus_eval.py http://127.0.0.1:8765 <KEY> --skip vision,semantic
 `tools/make_corpus.py` regenerates the corpus; `tools/fake_docling_serve.py` is a stand-in for docling-serve for
 machines that cannot run the real one. CI runs the tests and the corpus check, and builds both images.
 
+**Behaviour tests.** `tests/behavior` answers a different question: does a connected model start *acting* on the
+documents? It holds 37 files of a made-up company (every format, one fact per file: invented codes, naming schemes,
+inverted conventions, prohibitions) and 42 tasks. Each task runs twice with a real model: without EzRag (must fail) and with
+EzRag over MCP (must pass), scored from the actions the model takes. See [tests/behavior/README.md](tests/behavior/README.md);
+`python scripts/behavior_selftest.py` runs in CI.
+
 ## License
 
 MIT
