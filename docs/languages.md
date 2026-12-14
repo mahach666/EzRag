@@ -6,7 +6,7 @@ The web page speaks English, Russian, Spanish, Portuguese, French, German, Itali
 
 - The page is written in English and the English text is the key, as in NetIntelligentChat. Every other language is one file `src/EzRag.Server/wwwroot/lang/<code>.json` of `"English text": "translation"`; a text that is missing shows in English. `lang/languages.json` lists the languages with their own names.
 - Text produced by the server itself (the labels `Drawing layers:` and `Image:` in the index, the messages of the REST API, the MCP tools) is English. Notes about a file and its progress are sent as codes and shown in the language of the page.
-- **Language of descriptions** (Settings, vision model): by default a picture is described in the language of the text in it (English when it has none); you can fix any of the ten languages instead.
+- **Language of descriptions** (Settings, vision model): by default a picture is described in the language of the document's own text (Cyrillic text means Russian; Chinese, Japanese and Korean are told apart too), otherwise the model follows the text in the picture and uses English when there is none; you can fix any of the ten languages instead.
 
 ## Add a language
 

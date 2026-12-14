@@ -58,6 +58,37 @@ public static class PdfTools
         return (size.Width, size.Height);
     }
 
+    /// <summary>
+    /// A page that is mostly lines: at least <see cref="DrawingMinPaths"/> vector paths and twice as many paths as words
+    /// (CAD sheets saved as PDF; a text page with a table or a few rules does not qualify).
+    /// </summary>
+    public static bool LooksLikeDrawing(int paths, int words) => paths >= DrawingMinPaths && paths * 2 >= words;
+
+    public const int DrawingMinPaths = 20;
+
+    /// <summary>The first <paramref name="max"/> pages (1-based) of the first 60 that <see cref="LooksLikeDrawing"/>, leaving out <paramref name="skip"/>.</summary>
+    public static List<int> DrawingPages(string path, int max, ISet<int>? skip = null)
+    {
+        var found = new List<int>();
+        using var doc = PdfDocument.Open(path);
+        for (var n = 1; n <= Math.Min(doc.NumberOfPages, 60) && found.Count < max; n++)
+        {
+            if (skip?.Contains(n) == true) continue;
+            try
+            {
+                var page = doc.GetPage(n);
+                var paths = page.Paths.Count;
+                if (paths < DrawingMinPaths) continue;
+                if (LooksLikeDrawing(paths, page.GetWords().Count())) found.Add(n);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // a page PdfPig cannot parse is simply not a drawing for us
+            }
+        }
+        return found;
+    }
+
     /// <summary>The text layer of every page, in reading order.</summary>
     public static List<string> PageTexts(string path)
     {

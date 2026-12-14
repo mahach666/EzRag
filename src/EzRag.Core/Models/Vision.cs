@@ -11,25 +11,28 @@ public interface IVision
 {
     string ModelId { get; }
     /// <param name="purpose">"figure" for a picture or "page" for a whole page without readable text.</param>
-    Task<string> DescribeAsync(byte[] image, string purpose = "figure", CancellationToken ct = default);
+    /// <param name="language">A language code that replaces the language setting for this picture (the indexer passes the language it
+    /// worked out from the document's own text when the setting is "auto"); null keeps the setting.</param>
+    Task<string> DescribeAsync(byte[] image, string purpose = "figure", CancellationToken ct = default, string? language = null);
 }
 
 public sealed class FakeVision : IVision
 {
     public string ModelId => "fake-vision";
 
-    public Task<string> DescribeAsync(byte[] image, string purpose = "figure", CancellationToken ct = default)
+    public Task<string> DescribeAsync(byte[] image, string purpose = "figure", CancellationToken ct = default, string? language = null)
     {
         var (w, h) = ImageTools.Size(image) ?? (0, 0);
         var digest = Convert.ToHexString(SHA1.HashData(image))[..6].ToLowerInvariant();
-        return Task.FromResult($"Test description of a {purpose}: image {w}x{h}, code {digest}");
+        var lang = language is { Length: > 0 } ? $", language {language}" : "";
+        return Task.FromResult($"Test description of a {purpose}: image {w}x{h}, code {digest}{lang}");
     }
 }
 
 public static partial class VisionPrompts
 {
     /// <summary>Bump when the prompts change, so cached descriptions are made again.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>The value of the language setting that follows the language of the text in the picture.</summary>
     public const string Auto = "auto";
@@ -47,10 +50,46 @@ public static partial class VisionPrompts
             ? $"Write in {name}, but copy text that is visible in the image exactly as it appears."
             : "Write in the language of the text visible in the image (English if there is none).";
 
+    /// <summary>
+    /// The language to ask for when the setting is "auto": small vision models do not follow "the language of the text in the image",
+    /// so the indexer works it out from the text of the document itself. Returns an interface language code when one script clearly
+    /// dominates (Cyrillic is taken as Russian), otherwise null and the model is left to decide (English when there is no text).
+    /// </summary>
+    public static string? LanguageFromText(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        int letters = 0, cyrillic = 0, han = 0, kana = 0, hangul = 0;
+        foreach (var c in text)
+        {
+            if (!char.IsLetter(c)) continue;
+            letters++;
+            if (c is >= '\u0400' and <= '\u04FF') cyrillic++;
+            else if (c is >= '\u4E00' and <= '\u9FFF') han++;
+            else if (c is >= '\u3040' and <= '\u30FF') kana++;
+            else if (c is >= '\uAC00' and <= '\uD7AF' or >= '\u1100' and <= '\u11FF') hangul++;
+        }
+        if (letters < 20) return null;
+        if (kana * 20 >= letters) return "ja";
+        if (hangul * 5 >= letters) return "ko";
+        if (cyrillic * 2 >= letters) return "ru";
+        if (han * 10 >= letters * 3) return "zh-Hans";
+        return null;
+    }
+
+    /// <summary>True when the setting follows the text in the picture (empty or unknown values behave the same way).</summary>
+    public static bool IsAuto(string? language) => language is not { Length: > 0 } || !LanguageNames.ContainsKey(language);
+
     /// <param name="purpose">"figure" or "page".</param>
     public static string Build(string purpose, string? language)
     {
         var rule = LanguageRule(language);
+        // Small models re-type the labels and ignore a language rule that is only a clause; a fixed language is asked for in plain words
+        // first, and the description comes before the list of labels (this wording gave real descriptions with a 3B model).
+        if (purpose != "page" && language is { Length: > 0 } && LanguageNames.TryGetValue(language, out var name))
+            return "You help build a search index over documents. " +
+                   $"Write your answer in {name}. First say in two or three full {name} sentences what kind of picture this is and what it shows. " +
+                   "Then list every legible label, designation, dimension and number exactly as it appears. " +
+                   "No preamble, at most 250 words. If it carries no meaning (logo, decoration, blank), answer with one word: EMPTY.";
         return purpose == "page"
             ? "This is a page of a document (scan, drawing or photo). Transcribe all legible text verbatim in reading order (tables as Markdown), " +
               "then describe non-text elements (diagrams, drawings, title blocks, stamps, signatures) in one or two sentences. " +
@@ -77,7 +116,7 @@ public sealed class OpenAiVision(VisionCfg cfg, HttpClient http) : IVision
 {
     public string ModelId => cfg.Model;
 
-    public async Task<string> DescribeAsync(byte[] image, string purpose = "figure", CancellationToken ct = default)
+    public async Task<string> DescribeAsync(byte[] image, string purpose = "figure", CancellationToken ct = default, string? language = null)
     {
         var (data, mime) = ImageTools.PrepareForModel(image);
         var url = cfg.BaseUrl.TrimEnd('/') + "/chat/completions";
@@ -93,7 +132,7 @@ public sealed class OpenAiVision(VisionCfg cfg, HttpClient http) : IVision
                     ["role"] = "user",
                     ["content"] = new JsonArray
                     {
-                        new JsonObject { ["type"] = "text", ["text"] = VisionPrompts.Build(purpose, cfg.Language) },
+                        new JsonObject { ["type"] = "text", ["text"] = VisionPrompts.Build(purpose, language ?? cfg.Language) },
                         new JsonObject
                         {
                             ["type"] = "image_url",

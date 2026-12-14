@@ -6,7 +6,7 @@
 | --- | --- |
 | Text, Markdown, CSV, source code (UTF-8, UTF-16, Windows-1251, cp866) | the server itself |
 | DXF and DWG drawings | the server itself: texts (model space and sheet layouts), title-block attributes, dimensions, layers, plus pictures it draws itself: model space and up to three sheets (lines, arcs, polylines, blocks, texts; hatches, view windows and 3D are simplified) |
-| PDF | Docling (layout, tables, OCR). If Docling does not answer: the text layer, and Tesseract for pages without text |
+| PDF | Docling (layout, tables, OCR). If Docling does not answer: the text layer, and Tesseract for pages without text. With a vision model set, a page that is mostly vector lines (a CAD sheet saved as PDF) is also drawn and described, next to its text |
 | Images and scans (PNG, JPEG, TIFF incl. multi-page fax, BMP, GIF, WebP) | Docling OCR, plus plain Tesseract when Docling finds much less text than Tesseract does (scanned tables); without Docling, Tesseract alone (table grids are erased first). Phone photos stored sideways (EXIF) are turned upright; a multi-page TIFF is read like a scanned PDF |
 | Word, Excel, PowerPoint, HTML, EPUB | Docling |
 | `.doc .xls .ppt .rtf .odt .ods .odp` | converted by LibreOffice to the modern format, then Docling |
@@ -17,7 +17,7 @@ The server works without the `docling` container, but then Word, Excel, PowerPoi
 
 Set an OpenAI-compatible **vision** endpoint on the Settings tab. EzRag sends it figures, drawings and pages without a usable text layer and stores the answer as searchable text next to the image. Results are cached by image hash. Without a vision model, images are still stored and recognised text is still searched; you just get no descriptions. A CPU-only computer is too slow for a local vision model, so in practice this is a hosted model: **the pictures leave your machine**, so choose the endpoint accordingly.
 
-By default a picture is described in the language of the text in it (English when it has none); you can fix any of the ten [languages](languages.md) instead.
+By default a picture is described in the language of the document's own text (Cyrillic text means Russian; Chinese, Japanese and Korean are told apart too), otherwise the model follows the text in the picture and uses English when there is none; you can fix any of the ten [languages](languages.md) instead.
 
 ## Search and languages of documents
 

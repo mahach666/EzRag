@@ -842,7 +842,7 @@ def write_manifest(out: Path, legacy_ok: list[str]) -> None:
         "office/materials.xlsx": {"needs": ["docling"], "must": ["Сталь С345", "Масса 1 м, кг"]},
         "office/kickoff.pptx": {"needs": ["docling"], "must": ["Пилотный запуск модуля планируется на март"]},
         "pdf/standard_text.pdf": {"must": ["ГОСТ Р 21.101-2020", "Основная надпись", "297×420"]},
-        "pdf/drawing_sheet.pdf": {"must": ["Разрез 1-1", "21-ПЗ-АР"]},
+        "pdf/drawing_sheet.pdf": {"must": ["Разрез 1-1", "21-ПЗ-АР"], "page_picture": True},
         "pdf/mixed.pdf": {"must": ["Бетонирование фундаментной плиты завершено 18 марта"]},
         "pdf/scan_2pages.pdf": {
             "needs": ["ocr"],

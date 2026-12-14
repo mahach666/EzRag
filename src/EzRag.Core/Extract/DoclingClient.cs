@@ -9,6 +9,13 @@ public sealed class DoclingClient(HttpClient http, string? baseUrl)
 {
     public bool Configured => !string.IsNullOrWhiteSpace(baseUrl);
 
+    /// <summary>
+    /// Shortest and longest pause between two status checks of a running conversion. docling-serve is asked to hold the answer
+    /// ("wait") but some versions answer at once, and without a pause the loop sent thousands of requests a minute.
+    /// </summary>
+    public TimeSpan MinPollInterval { get; init; } = TimeSpan.FromMilliseconds(500);
+    public TimeSpan MaxPollInterval { get; init; } = TimeSpan.FromSeconds(3);
+
     private Uri Url(string path) => new(baseUrl!.TrimEnd('/') + path);
 
     public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
@@ -56,6 +63,7 @@ public sealed class DoclingClient(HttpClient http, string? baseUrl)
 
         var id = task["task_id"]?.GetValue<string>() ?? throw new ExtractorException("Docling did not return a task id.");
         var deadline = DateTime.UtcNow + opts.Timeout;
+        var interval = MinPollInterval;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -64,9 +72,15 @@ public sealed class DoclingClient(HttpClient http, string? baseUrl)
             if (status is "success" or "partial_success") break;
             if (status is "failure" or "skipped")
                 throw new ExtractorException("Docling could not read this file: " + (task["error_message"]?.GetValue<string>() ?? task["failure"]?["message"]?.GetValue<string>() ?? status));
+            var asked = DateTime.UtcNow;
             using var poll = await http.GetAsync(Url($"/v1/status/poll/{id}?wait=10"), ct);
             if (!poll.IsSuccessStatusCode) throw new ExtractorException($"Docling status check answered {(int)poll.StatusCode}.");
             task = await poll.Content.ReadFromJsonAsync<JsonObject>(ct) ?? task;
+            // a server that held the request already paused; one that answered at once gets a growing pause (0.5 s, 0.75 s ... 3 s)
+            var pause = interval - (DateTime.UtcNow - asked);
+            interval = TimeSpan.FromTicks(Math.Min(MaxPollInterval.Ticks, (long)(interval.Ticks * 1.5)));
+            if (pause > TimeSpan.Zero && task["task_status"]?.GetValue<string>() is not ("success" or "partial_success" or "failure" or "skipped"))
+                await Task.Delay(pause, ct);
         }
 
         using var result = await http.GetAsync(Url($"/v1/result/{id}"), ct);

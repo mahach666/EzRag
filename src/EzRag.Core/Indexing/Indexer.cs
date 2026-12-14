@@ -14,8 +14,9 @@ namespace EzRag.Indexing;
 public sealed class Indexer(EzRagCore core)
 {
     /// <summary>Bump when readers change in a way that makes cached results wrong.</summary>
-    public const int ParseVersion = 3;
+    public const int ParseVersion = 4;
     private const int MaxPoorPages = 200;
+    private const int MaxDrawingPages = 20;
     private const int EmbedBatch = 48;
     private const int VisionWorkers = 3;
 
@@ -56,6 +57,8 @@ public sealed class Indexer(EzRagCore core)
         var outDir = core.DerivedPath(row.Id);
         var cache = Path.Combine(outDir, "parsed.json");
         var signature = $"{ParseVersion}:{row.Sha256}:{settings.Ocr.Engine}:{settings.Ocr.Languages}";
+        // Page pictures of a PDF exist only while a vision model is connected, so turning that on (or off) must read the file again.
+        if (row.Ext == ".pdf") signature += $":{(settings.Vision.Ready && settings.Vision.ReadPoorPages ? "p" : "-")}{(settings.Vision.Ready && settings.Vision.DescribeFigures ? "d" : "-")}";
 
         ParsedDocument? parsed = null;
         if (forceReread)
@@ -81,7 +84,7 @@ public sealed class Indexer(EzRagCore core)
             var opts = new ExtractOptions { OcrEngine = settings.Ocr.Engine, OcrLanguages = settings.Ocr.Languages };
             parsed = await core.Hub.ExtractAsync(path, outDir, opts, row.Name, ct);
             ct.ThrowIfCancellationRequested();
-            PoorPages(row, path, outDir, parsed);
+            PdfPagePictures(row, path, outDir, parsed);
             var doc = JsonNode.Parse(parsed.ToJson())!;
             var wrapper = new JsonObject { ["signature"] = signature, ["doc"] = doc };
             await File.WriteAllTextAsync(cache, wrapper.ToJsonString(), ct);
@@ -144,10 +147,52 @@ public sealed class Indexer(EzRagCore core)
     }
 
     // -------------------------------------------------------------------------------------------
-    /// <summary>PDF pages the reader found nothing on (scans, drawings) become page images for the vision model.</summary>
-    private void PoorPages(FileRow row, string path, string outDir, ParsedDocument parsed)
+    /// <summary>Pictures of PDF pages for the vision model: pages with no readable text, and vector drawings.</summary>
+    private void PdfPagePictures(FileRow row, string path, string outDir, ParsedDocument parsed)
     {
-        if (row.Ext != ".pdf" || parsed.Parser == "pdf-text-layer") return;
+        if (row.Ext != ".pdf") return;
+        // the simple reader already made page images of the pages without text
+        if (parsed.Parser != "pdf-text-layer") PoorPages(path, outDir, parsed);
+        DrawingPages(path, outDir, parsed);
+    }
+
+    /// <summary>
+    /// A CAD sheet saved as PDF has a text layer (title block, labels), so it never counts as an unreadable page, yet most of its
+    /// meaning is lines. Such pages (many vector paths, few words) are drawn and described like the pictures of DXF files.
+    /// </summary>
+    private void DrawingPages(string path, string outDir, ParsedDocument parsed)
+    {
+        var vcfg = core.Settings.Current.Vision;
+        if (!(vcfg.Ready && vcfg.DescribeFigures)) return;
+        var withPicture = parsed.Blocks.Where(b => b.Page is not null && b.Type is BlockType.Figure or BlockType.PageImage)
+            .Select(b => b.Page!.Value).ToHashSet();
+        List<int> pages;
+        try { pages = PdfTools.DrawingPages(path, MaxDrawingPages, withPicture); }
+        catch (Exception) { return; }
+        if (pages.Count == 0) return;
+        foreach (var p in pages)
+        {
+            var rel = $"pages/p{p}.jpg";
+            var target = Path.Combine(outDir, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            try
+            {
+                File.WriteAllBytes(target, PdfTools.RenderPage(path, p, dpi: 200, maxSide: 2600));
+            }
+            catch (Exception e)
+            {
+                parsed.Warnings.Add(Warning.Of("page_render_failed", $"Page {p} could not be rendered: {e.Message}",
+                    ("p", p.ToString()), ("e", TextTools.Clip(e.Message, 200))));
+                continue;
+            }
+            parsed.Blocks.Add(new Block { Type = BlockType.Figure, Page = p, Image = rel, Meta = { ["drawing"] = "true" } });
+        }
+        parsed.Blocks = [.. parsed.Blocks.OrderBy(b => b.Page is null).ThenBy(b => b.Page ?? 0)];
+    }
+
+    /// <summary>PDF pages the reader found nothing on (scans, drawings) become page images for the vision model.</summary>
+    private void PoorPages(string path, string outDir, ParsedDocument parsed)
+    {
         int total;
         try { total = PdfTools.PageCount(path); }
         catch (Exception) { return; }
@@ -219,13 +264,17 @@ public sealed class Indexer(EzRagCore core)
         }
         if (jobs.Count == 0) return;
 
+        // "auto" means the language of the text in the picture, but small models ignore that rule: work the language out from
+        // the document's own text (a Russian drawing has Russian labels in its text layer or in what OCR read).
+        var language = VisionPrompts.IsAuto(vcfg.Language) ? VisionPrompts.LanguageFromText(DocumentText(parsed)) : null;
+
         var failures = 0;
         var lastFailure = "";
         var results = new string?[jobs.Count];
         var done = 0;
         await Parallel.ForEachAsync(Enumerable.Range(0, jobs.Count), new ParallelOptions { MaxDegreeOfParallelism = VisionWorkers, CancellationToken = ct }, async (i, token) =>
         {
-            results[i] = await DescribeOneAsync(jobs[i], outDir, vision, vcfg, () => Volatile.Read(ref failures), msg =>
+            results[i] = await DescribeOneAsync(jobs[i], outDir, vision, vcfg, language, () => Volatile.Read(ref failures), msg =>
             {
                 Interlocked.Increment(ref failures);
                 lastFailure = msg;
@@ -257,7 +306,20 @@ public sealed class Indexer(EzRagCore core)
             && !(b.Type == BlockType.Figure && b.Meta.ContainsKey("empty") && b.Text.Trim().Length == 0 && !b.Meta.ContainsKey("whole_image")))];
     }
 
-    private async Task<string?> DescribeOneAsync(Block b, string outDir, IVision vision, VisionCfg vcfg, Func<int> failures, Action<string> fail, CancellationToken ct)
+    /// <summary>Up to a few thousand characters of the text of the document itself (not the picture descriptions), to tell its language.</summary>
+    private static string DocumentText(ParsedDocument parsed)
+    {
+        var sb = new StringBuilder();
+        foreach (var b in parsed.Blocks)
+        {
+            if (b.Type is not (BlockType.Text or BlockType.Heading or BlockType.Table)) continue;
+            sb.Append(b.Text).Append('\n');
+            if (sb.Length >= 6000) break;
+        }
+        return sb.ToString();
+    }
+
+    private async Task<string?> DescribeOneAsync(Block b, string outDir, IVision vision, VisionCfg vcfg, string? language, Func<int> failures, Action<string> fail, CancellationToken ct)
     {
         if (failures() >= 3) return null;
         var data = await File.ReadAllBytesAsync(Path.Combine(outDir, b.Image), ct);
@@ -272,12 +334,12 @@ public sealed class Indexer(EzRagCore core)
             return "";
         }
         var purpose = b.Type == BlockType.PageImage ? "page" : "figure";
-        var key = "v:" + Convert.ToHexString(SHA256.HashData([.. data, .. Encoding.UTF8.GetBytes($"|{purpose}|{vision.ModelId}|{vcfg.Language}|{VisionPrompts.Version}")])).ToLowerInvariant();
+        var key = "v:" + Convert.ToHexString(SHA256.HashData([.. data, .. Encoding.UTF8.GetBytes($"|{purpose}|{vision.ModelId}|{language ?? vcfg.Language}|{VisionPrompts.Version}")])).ToLowerInvariant();
         var cached = Db.CacheGet(key);
         if (cached is not null) return cached;
         try
         {
-            var text = await vision.DescribeAsync(data, purpose, ct);
+            var text = await vision.DescribeAsync(data, purpose, ct, language);
             Db.CachePut(key, text);
             return text;
         }
