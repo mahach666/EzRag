@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Writes a small DWG drawing with text lines, for the behaviour-test corpus (tools/make_behavior_corpus.py).
+       ezdxf, which writes the other drawings, cannot write DWG. Not part of the solution. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.67" />
+  </ItemGroup>
+
+</Project>

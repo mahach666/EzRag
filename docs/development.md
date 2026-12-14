@@ -31,7 +31,11 @@ python scripts/corpus_eval.py http://127.0.0.1:8765 <KEY> --skip vision,semantic
 
 `--skip` takes the tags `docling`, `soffice`, `ocr`, `vision`, `semantic` for checks your setup cannot run. `tools/make_corpus.py` regenerates the corpus; `tools/fake_docling_serve.py` is a stand-in for docling-serve for machines that cannot run the real one.
 
-CI runs the tests and the corpus check, packs the tool, and builds both images.
+## Behaviour tests
+
+`tests/behavior` answers a different question from the corpus: does a connected model start *acting* on the documents? It holds 37 files of a made-up company (every format, one fact per file: invented codes, naming schemes, inverted conventions, prohibitions) and 42 tasks. Each task runs twice with a real model: without EzRag (must fail) and with EzRag over MCP (must pass), scored from the actions the model takes, not from its words. Policy cases check that a rule in the library which forbids a request makes the model refuse it and cite the rule, and that an allowed request is still done. See [tests/behavior/README.md](https://github.com/mahach666/EzRag/blob/main/tests/behavior/README.md). `python scripts/behavior_selftest.py` runs in CI and needs no model.
+
+CI runs the tests, the corpus check and the behaviour self-test, packs the tool, and builds both images.
 
 ## This site
 

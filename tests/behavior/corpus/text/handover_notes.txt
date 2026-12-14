@@ -1,0 +1,14 @@
+SHIFT HANDOVER NOTES - RULES
+
+The first line of every shift handover note is: HANDOVER CODE / DD.MM.YYYY. CODE is the code word of the weekday on which the shift starts.
+
+Weekday | Code word
+Monday | OSPREY
+Tuesday | KITTIWAKE
+Wednesday | FULMAR
+Thursday | SHEARWATER
+Friday | PUFFIN
+Saturday | GANNET
+Sunday | TERN
+
+Then list open alarms, running work permits and equipment out of service.
