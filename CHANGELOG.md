@@ -6,6 +6,18 @@ tag, so write it for people who read only that.
 
 ## [Unreleased]
 
+### Added
+
+- Every file has a mode: **Reference** (default, found by search) or **Rule (always)**. The text of the rule files goes to the
+  model at the start of every session, without a search, like the instructions of a project or an always-on rule of an editor.
+  Set it in the new Mode column of the Files tab (also for several files at once, and with *Upload as rules*), or over REST
+  (`POST /api/files/mode`, the upload field `mode`, `mode` in `GET /api/files`).
+- MCP tool `get_rules`, resource `ezrag://rules` and REST `GET /api/rules` (text, `version`, `count`, `truncated`, `not_shown`).
+  The server instructions point to `get_rules` when rules exist. Limit 20,000 characters by default (`max_chars`), whole files
+  only; a file that does not fit is named at the end and the Files tab warns.
+- The usage notes sent to MCP clients say that the library is the primary source and wins over the model's own knowledge, and
+  that rules apply to every action and answer, not only to questions.
+
 ## [0.1.1] - 2026-12-14
 
 Found by a live check of the picture descriptions with a real vision model (a 3B local model).

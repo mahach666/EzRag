@@ -8,6 +8,8 @@
   items:
     - name: Files and formats
       href: formats.md
+    - name: Rules and reference documents
+      href: rules.md
     - name: Settings and security
       href: configuration.md
     - name: Languages

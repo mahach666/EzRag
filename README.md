@@ -15,8 +15,10 @@ Documentation: <https://mahach666.github.io/EzRag/>
   Tesseract with `rus+eng`, and standard numbers such as `GOST R 21.101-2020` are searchable as one token or by parts.
 - **Hybrid search.** Keywords (SQLite FTS5) and meaning (embeddings) merged by reciprocal rank fusion. It also
   works with no embedding model configured: you get keyword search and a note on the Files page.
-- **One address for models.** MCP over HTTP at `/mcp` with the tools `search`, `read_file`, `list_files` and
-  `get_image` (returns the picture itself). A REST API sits next to it.
+- **One address for models.** MCP over HTTP at `/mcp` with the tools `search`, `read_file`, `list_files`, `get_image`
+  (returns the picture itself) and `get_rules`. A REST API sits next to it.
+- **Rules and reference documents.** A file marked *Rule (always)* is handed to the model at the start of every session,
+  without a search; every other file is found by search.
 - **Built on .NET 10.** ASP.NET Core, the official C# MCP SDK, SQLite. Two containers and one volume, no external
   database.
 
@@ -154,6 +156,22 @@ Tools (read-only; nothing in MCP can change or delete your files):
 | `read_file` | the text of a file (or one `page`), for when a passage is not enough |
 | `list_files` | what is in the library |
 | `get_image` | the picture or page image behind a search hit (`chunk_id`), or any page of a file |
+| `get_rules` | the standing rules: the files marked *Rule (always)*, to be read first in every session |
+
+## Rules and reference documents
+
+Every file has a mode. **Reference** (the default) files are found by search. **Rule (always)** files are delivered to the
+model at the start of every session, without a search, like the instructions of a project or an always-on rule of an editor:
+use them for what must hold for every action and every answer (a style guide, the answer language, "no yellow remarks").
+
+- Set the mode in the **Mode** column of the Files tab, with *Mode of selected*, with *Upload as rules*, or over REST
+  (`POST /api/files/mode`, the upload field `mode`).
+- The MCP instructions point to the tool `get_rules` when rules exist; the tool and the resource `ezrag://rules` return
+  the text, and `GET /api/rules` returns it with a `version` for clients that build their own system prompt.
+- At most 20,000 characters by default, whole files only, in name order (number the names to order them); a file that does
+  not fit is named at the end and the Files tab warns. Only indexed files count. Rule files stay searchable.
+
+See [Rules and reference documents](docs/rules.md).
 
 ## Settings and security
 

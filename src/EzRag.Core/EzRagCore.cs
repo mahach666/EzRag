@@ -6,6 +6,7 @@ using EzRag.Config;
 using EzRag.Extract;
 using EzRag.Indexing;
 using EzRag.Models;
+using EzRag.Rules;
 using EzRag.Search;
 using EzRag.Storage;
 
@@ -109,9 +110,13 @@ public sealed partial class EzRagCore : IDisposable
     }
 
     // -- files --------------------------------------------------------------------------------------
-    /// <summary>Stores an uploaded file. Returns the file id and whether an existing file was replaced.</summary>
-    public async Task<(long Id, bool Replaced)> SaveUploadAsync(string rawName, Stream stream, CancellationToken ct = default)
+    /// <summary>
+    /// Stores an uploaded file. Returns the file id and whether an existing file was replaced. A file of the same name keeps its mode
+    /// (rule or reference) unless <paramref name="mode"/> says otherwise.
+    /// </summary>
+    public async Task<(long Id, bool Replaced)> SaveUploadAsync(string rawName, Stream stream, CancellationToken ct = default, string? mode = null)
     {
+        if (mode is { Length: > 0 } && !FileModes.IsValid(mode)) throw new UploadException($"Unknown mode: {mode}");
         var name = CleanName(rawName);
         var ext = Path.GetExtension(name).ToLowerInvariant();
         var tmp = Path.Combine(FilesDir, $".upload-{Guid.NewGuid():N}");
@@ -143,12 +148,15 @@ public sealed partial class EzRagCore : IDisposable
                 if (existing.Sha256 == sha)
                 {
                     File.Delete(tmp);
+                    if (FileModes.IsValid(mode)) Db.SetMode([existing.Id], mode!);
                     return (existing.Id, false);
                 }
                 DeleteFile(existing.Id);
                 replaced = true;
             }
             var id = Db.AddFile(name, ext, size, sha);
+            var keep = FileModes.IsValid(mode) ? mode! : existing?.Mode ?? FileModes.Reference;
+            if (keep != FileModes.Reference) Db.SetMode([id], keep);
             var target = Path.Combine(FilesDir, id.ToString());
             Directory.CreateDirectory(target);
             File.Move(tmp, Path.Combine(target, "original" + SafeExt(ext)), true);
@@ -192,7 +200,11 @@ public sealed partial class EzRagCore : IDisposable
         figures = r.FigureCount,
         added_at = r.AddedAt,
         indexed_at = r.IndexedAt,
+        mode = r.Mode,
     };
+
+    /// <summary>What the models get as rules (see <see cref="RuleBook"/>).</summary>
+    public RuleSet Rules(int? maxChars = null) => RuleBook.Build(Db, maxChars);
 
     // -- images ---------------------------------------------------------------------------------------
     /// <summary>The picture a chunk was made from (figure crop, page render, whole image), if it has one.</summary>

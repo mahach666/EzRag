@@ -23,6 +23,7 @@ The tools are read-only; nothing in MCP can change or delete your files.
 | `read_file` | the text of a file (or one `page`), for when a passage is not enough |
 | `list_files` | what is in the library |
 | `get_image` | the picture or page image behind a search hit (`chunk_id`), or any page of a file |
+| `get_rules` | the standing rules: the files marked *Rule (always)*, to be read first in every session ([rules](rules.md)) |
 
 Search always returns the nearest passages even when none is relevant; there is no relevance threshold yet. Agents should read the scores and the text.
 

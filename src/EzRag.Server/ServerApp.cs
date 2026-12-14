@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using EzRag.Config;
 using EzRag.Extract;
 using EzRag.Models;
+using EzRag.Rules;
+using EzRag.Storage;
 using EzRag.Text;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Json;
@@ -61,8 +63,18 @@ public static class ServerApp
         });
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader().WithExposedHeaders("Mcp-Session-Id")));
         builder.Services.AddMcpServer(o => o.ServerInstructions = EzRagTools.Instructions)
-            .WithHttpTransport(o => o.Stateless = true)
-            .WithTools<EzRagTools>();
+            .WithHttpTransport(o =>
+            {
+                o.Stateless = true;
+                // stateless: this runs on every request, so it must stay cheap (only the names of the rule files are read)
+                o.ConfigureSessionOptions = (_, options, _) =>
+                {
+                    options.ServerInstructions = EzRagTools.BuildInstructions(RuleBook.RuleFileNames(core.Db));
+                    return Task.CompletedTask;
+                };
+            })
+            .WithTools<EzRagTools>()
+            .WithResources<EzRagResources>();
 
         var app = builder.Build();
         app.Lifetime.ApplicationStopping.Register(core.Dispose);
@@ -177,6 +189,7 @@ public static class ServerApp
                 embedding_model = emb?.ModelId ?? "",
                 vision = core.Vision() is not null,
                 capabilities = new { docling = caps.Docling, libreoffice = caps.Libreoffice, tesseract = caps.Tesseract, dwg_converter = caps.DwgConverter },
+                rules = RulesDto(core.Rules() with { Text = "" }),
                 auto_index = core.Settings.Current.AutoIndex,
                 max_upload_mb = core.MaxUploadBytes / (1024 * 1024),
             };
@@ -191,6 +204,8 @@ public static class ServerApp
             var form = await req.ReadFormAsync(ct);
             var files = form.Files.GetFiles("files");
             var paths = form["paths"];
+            var mode = form["mode"].ToString();
+            if (mode.Length > 0 && !FileModes.IsValid(mode)) return Fail(400, "mode must be \"rule\" or \"reference\".");
             var results = new List<object>();
             for (var i = 0; i < files.Count; i++)
             {
@@ -199,7 +214,7 @@ public static class ServerApp
                 try
                 {
                     await using var stream = f.OpenReadStream();
-                    var (id, replaced) = await core.SaveUploadAsync(name, stream, ct);
+                    var (id, replaced) = await core.SaveUploadAsync(name, stream, ct, mode.Length > 0 ? mode : null);
                     results.Add(new { ok = true, id, name = core.Db.GetFile(id)!.Name, replaced });
                 }
                 catch (UploadException e)
@@ -218,6 +233,14 @@ public static class ServerApp
             if (core.Db.GetFile(id) is null) return Fail(404, "No such file");
             core.DeleteFile(id);
             return Results.Ok(new { ok = true });
+        });
+
+        app.MapPost("/api/files/mode", (JsonObject body) =>
+        {
+            var mode = body["mode"]?.ToString();
+            if (!FileModes.IsValid(mode)) return Fail(400, "mode must be \"rule\" or \"reference\".");
+            var ids = body["ids"]?.AsArray().Select(x => x!.GetValue<long>()).ToList() ?? [];
+            return Results.Ok(new { ok = true, changed = core.Db.SetMode(ids, mode!) });
         });
 
         app.MapPost("/api/files/delete", (JsonObject body) =>
@@ -277,6 +300,13 @@ public static class ServerApp
             if (got is null) return Fail(404, "No picture");
             ctx.Response.Headers.CacheControl = "private, max-age=3600";
             return Results.File(got.Value.Data, got.Value.Mime);
+        });
+
+        // -- rules: what the models receive without searching
+        app.MapGet("/api/rules", (int? max_chars) =>
+        {
+            var rules = core.Rules(max_chars);
+            return Results.Ok(RulesDto(rules));
         });
 
         // -- indexing
@@ -385,6 +415,19 @@ public static class ServerApp
             return new { mcp_url = baseUrl + "/mcp", base_url = baseUrl, key = core.Settings.Current.AccessKey };
         });
     }
+
+    private static object RulesDto(RuleSet r) => new
+    {
+        version = r.Version,
+        count = r.Count,
+        truncated = r.Truncated,
+        text = r.Text,
+        chars = r.Chars,
+        total_files = r.TotalFiles,
+        not_shown = r.NotShown,
+        not_indexed = r.NotIndexed,
+        max_chars = RuleBook.DefaultMaxChars,
+    };
 
     /// <summary>A small picture with text, used by the "test the vision model" button.</summary>
     private static byte[] TestPicture()

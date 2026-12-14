@@ -5,7 +5,7 @@ namespace EzRag.Storage;
 
 public sealed record FileRow(
     long Id, string Name, string Ext, long Size, string Sha256, string Status, string Stage, string Error,
-    string Warnings, string Parser, int Pages, int ChunkCount, int FigureCount, double AddedAt, double? IndexedAt);
+    string Warnings, string Parser, int Pages, int ChunkCount, int FigureCount, double AddedAt, double? IndexedAt, string Mode = FileModes.Reference);
 
 public sealed record ChunkRow(
     long Id, long FileId, int Ord, string Kind, string Text, string Heading, int? PageFrom, int? PageTo,
@@ -21,6 +21,15 @@ public sealed class NewChunk
     public int? PageTo { get; init; }
     public string Image { get; init; } = "";
     public Dictionary<string, string> Meta { get; init; } = [];
+}
+
+/// <summary>How a file is used: found by search (reference) or delivered to the model at the start of every session (rule).</summary>
+public static class FileModes
+{
+    public const string Reference = "reference";
+    public const string Rule = "rule";
+
+    public static bool IsValid(string? mode) => mode is Reference or Rule;
 }
 
 public sealed record FileCounts(int Files, int Indexed, int Pending, int Running, int Failed, int Chunks);
@@ -47,7 +56,8 @@ public sealed class Database : IDisposable
           chunk_count INTEGER NOT NULL DEFAULT 0,
           figure_count INTEGER NOT NULL DEFAULT 0,
           added_at REAL NOT NULL,
-          indexed_at REAL
+          indexed_at REAL,
+          mode TEXT NOT NULL DEFAULT 'reference'
         );
         CREATE TABLE IF NOT EXISTS chunks(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -89,6 +99,9 @@ public sealed class Database : IDisposable
         _conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         _conn.Open();
         Exec(Schema);
+        // libraries made before the modes existed: every file is a reference document
+        if (!Query("PRAGMA table_info(files)", r => r.GetString(1)).Contains("mode"))
+            Exec("ALTER TABLE files ADD COLUMN mode TEXT NOT NULL DEFAULT 'reference'");
     }
 
     /// <summary>Bumped whenever searchable content changes; caches compare it.</summary>
@@ -159,7 +172,7 @@ public sealed class Database : IDisposable
         r.GetInt64(r.GetOrdinal("id")), S(r, "name"), S(r, "ext"), r.GetInt64(r.GetOrdinal("size")), S(r, "sha256"),
         S(r, "status"), S(r, "stage"), S(r, "error"), S(r, "warnings"), S(r, "parser"), r.GetInt32(r.GetOrdinal("pages")),
         r.GetInt32(r.GetOrdinal("chunk_count")), r.GetInt32(r.GetOrdinal("figure_count")), r.GetDouble(r.GetOrdinal("added_at")),
-        r.IsDBNull(r.GetOrdinal("indexed_at")) ? null : r.GetDouble(r.GetOrdinal("indexed_at")));
+        r.IsDBNull(r.GetOrdinal("indexed_at")) ? null : r.GetDouble(r.GetOrdinal("indexed_at")), S(r, "mode"));
 
     private static readonly Func<SqliteDataReader, ChunkRow> ChunkMap = r => new ChunkRow(
         r.GetInt64(r.GetOrdinal("id")), r.GetInt64(r.GetOrdinal("file_id")), r.GetInt32(r.GetOrdinal("ord")), S(r, "kind"),
@@ -179,6 +192,14 @@ public sealed class Database : IDisposable
     public FileRow? GetFile(long id) => One("SELECT * FROM files WHERE id=$0", FileMap, id);
     public FileRow? GetFileByName(string name) => One("SELECT * FROM files WHERE name=$0", FileMap, name);
     public List<FileRow> ListFiles() => Query("SELECT * FROM files ORDER BY name COLLATE NOCASE", FileMap);
+
+    /// <summary>Sets how the files are used (see <see cref="FileModes"/>); returns how many files changed.</summary>
+    public int SetMode(IEnumerable<long> ids, string mode)
+    {
+        var changed = 0;
+        foreach (var id in ids) changed += Exec("UPDATE files SET mode=$0 WHERE id=$1 AND mode<>$0", mode, id);
+        return changed;
+    }
 
     public void SetStatus(long id, string status, string stage = "", string error = "") =>
         Exec("UPDATE files SET status=$0, stage=$1, error=$2 WHERE id=$3", status, stage, error, id);

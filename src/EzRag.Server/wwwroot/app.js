@@ -9,7 +9,7 @@
     lang: "en",
     tab: "files",
     files: [], status: null, filter: "", selected: new Set(), settings: null, connect: null,
-    firstKey: false, showKey: false, runTotal: 0, uploadMsg: "", uploadErrors: [],
+    firstKey: false, showKey: false, runTotal: 0, uploadMsg: "", uploadErrors: [], uploadAsRule: false,
     searchKind: "", searchFile: "", searchQuery: "", searchResult: null, searching: false,
   };
 
@@ -250,6 +250,8 @@
       h("div", { class: "btns" },
         h("button", { class: "btn", onclick: () => fileInput.click(), text: t("Choose files") }),
         h("button", { class: "btn", onclick: () => dirInput.click(), text: t("Choose folder") })),
+      h("label", { class: "check asrule" }, h("input", { type: "checkbox", id: "asrule", checked: S.uploadAsRule, onchange: (e) => { S.uploadAsRule = e.target.checked; } }), h("span", { text: t("Upload as rules") })),
+      h("div", { class: "help", text: t("Rule files go to the AI at the start of every session, without a search. Other files are found by search.") }),
       fileInput, dirInput);
     ["dragenter", "dragover"].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add("over"); }));
     ["dragleave", "drop"].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove("over"); }));
@@ -291,6 +293,7 @@
       const batch = list.slice(i, i + batchSize);
       const fd = new FormData();
       for (const { file, path } of batch) { fd.append("files", file, file.name); fd.append("paths", path); }
+      if (S.uploadAsRule) fd.append("mode", "rule");
       try {
         const res = await api("/api/files", { method: "POST", body: fd });
         for (const r of res.results) if (!r.ok) S.uploadErrors.push(t("Not uploaded: {name}: {error}", { name: r.name, error: errText(r.error) }));
@@ -306,7 +309,7 @@
   async function refreshFiles(force) {
     try {
       const [files, status] = await Promise.all([api("/api/files"), api("/api/status")]);
-      const sig = JSON.stringify([files.map((f) => [f.id, f.status, f.stage, f.chunks, f.error]), status.pending, status.busy, status.working]);
+      const sig = JSON.stringify([files.map((f) => [f.id, f.status, f.stage, f.chunks, f.error, f.mode]), status.pending, status.busy, status.working, status.rules && [status.rules.count, status.rules.chars, status.rules.not_shown, status.rules.not_indexed]]);
       const changed = sig !== S._sig;
       S._sig = sig; S.files = files; S.status = status;
       if (S.tab === "files" && (changed || force)) paintFiles();
@@ -335,6 +338,12 @@
     if (!st.capabilities.docling) addPlain(t("The document reader (Docling) does not answer: PDFs are read by their text layer, scans are recognised by plain Tesseract without table analysis, and Word, Excel, PowerPoint, HTML and EPUB cannot be read. Start the docling container (docker compose up -d)."), "warn");
     if (!st.capabilities.libreoffice) addPlain(t("LibreOffice is missing: .doc, .xls, .ppt and .rtf files cannot be read."), "warn");
     if (!st.capabilities.tesseract) addPlain(t("The server container has no Tesseract: while Docling does not answer, scans and photos of text are not recognised."));
+    const rules = st.rules;
+    if (rules && (rules.total_files || rules.not_indexed.length)) {
+      if (rules.total_files) addPlain(t("Rules: {files} file(s), {chars} characters. AI clients get them at the start of every session, without a search.", { files: rules.total_files, chars: rules.chars }));
+      if (rules.truncated) addPlain(t("The rules are longer than {limit} characters, so these files are not delivered by default: {names}. Shorten them or make them reference documents.", { limit: rules.max_chars, names: rules.not_shown.join(", ") }), "warn");
+      if (rules.not_indexed.length) addPlain(t("Rule files that are not indexed yet are not delivered: {names}. Press Index.", { names: rules.not_indexed.join(", ") }), "warn");
+    }
     for (const e of S.uploadErrors.slice(0, 6)) addPlain(e, "err");
   }
 
@@ -366,7 +375,11 @@
     if (c.files) {
       const filter = h("input", { type: "text", id: "filter", value: S.filter, placeholder: t("Filter by name"), "aria-label": t("Filter by name"), oninput: (e) => { S.filter = e.target.value; paintTable(); } });
       const del = h("button", { class: "btn danger", id: "delsel", disabled: S.selected.size === 0, onclick: deleteSelected, text: t("Delete selected ({n})", { n: S.selected.size }) });
-      $bar.append(h("div", { class: "bar" }, h("div", { style: "flex:1 1 220px" }, filter), del));
+      const label = t("Mode of selected ({n})", { n: S.selected.size });
+      const bulk = h("select", { id: "bulkmode", class: "modepick", "aria-label": label, disabled: S.selected.size === 0, onchange: (e) => { const m = e.target.value; e.target.value = ""; if (m) setMode([...S.selected], m); } },
+        h("option", { value: "", text: label }), ...Object.entries(MODES).map(([k, v]) => h("option", { value: k, text: t(v) })));
+      bulk.value = "";
+      $bar.append(h("div", { class: "bar" }, h("div", { style: "flex:1 1 220px" }, filter), bulk, del));
     }
   }
 
@@ -380,6 +393,12 @@
     S.selected.clear(); await refreshFiles(true);
   }
 
+  const MODES = { reference: T("Reference"), rule: T("Rule (always)") };
+  async function setMode(ids, mode) {
+    try { await api("/api/files/mode", { method: "POST", body: { ids, mode } }); } catch (e) { toast(e.message); }
+    await refreshFiles(true);
+  }
+
   const STATUS = { uploaded: ["info", T("Waiting to index")], queued: ["info", T("Queued")], working: ["warn", T("Working")], indexed: ["ok", T("Ready")], error: ["err", T("Error")], unsupported: ["", T("Unsupported")] };
 
   function paintTable() {
@@ -390,7 +409,7 @@
     if (!rows.length) { $table.append(h("div", { class: "empty", text: S.files.length ? t("Nothing found") : t("No files yet") })); return; }
     const allBox = h("input", { type: "checkbox", "aria-label": "all", checked: rows.every((f) => S.selected.has(f.id)), onchange: (e) => { rows.forEach((f) => e.target.checked ? S.selected.add(f.id) : S.selected.delete(f.id)); paintBar(); paintTable(); } });
     const head = h("thead", {}, h("tr", {}, h("th", {}, allBox), h("th", { text: t("File") }), h("th", { text: t("Type") }), h("th", { class: "num", text: t("Size") }),
-      h("th", { text: t("Status") }), h("th", { class: "num", text: t("Pages") }), h("th", { class: "num", text: t("Fragments") }), h("th", {})));
+      h("th", { text: t("Mode") }), h("th", { text: t("Status") }), h("th", { class: "num", text: t("Pages") }), h("th", { class: "num", text: t("Fragments") }), h("th", {})));
     const body = h("tbody");
     for (const f of rows) {
       const slash = f.name.lastIndexOf("/");
@@ -401,17 +420,20 @@
         f.status === "working" && f.stage ? h("div", { class: "help", text: stageText(f.stage) }) : null,
         f.error ? h("div", { class: "ferr", text: errText(f.error) }) : null,
         f.status === "indexed" && f.warnings.length ? h("button", { class: "chip warn linkchip", title: f.warnings.map(warnText).join("\n"), onclick: () => openPreview(f), text: "⚠ " + t("Notes") + ": " + f.warnings.length }) : null);
+      const modePick = h("select", { class: "modepick" + (f.mode === "rule" ? " rule" : ""), "aria-label": t("Mode") + " " + base, onchange: (e) => setMode([f.id], e.target.value) },
+        ...Object.entries(MODES).map(([k, v]) => h("option", { value: k, text: t(v) })));
+      modePick.value = f.mode || "reference";
       const acts = h("td", { class: "actions" },
         f.status === "indexed" ? h("button", { class: "btn small", onclick: () => openPreview(f), text: t("What is indexed") }) : null,
         f.status === "uploaded" || f.status === "error" ? h("button", { class: "btn small", onclick: () => indexIds([f.id]), text: t("Index") }) : null,
         f.status === "indexed" || f.status === "unsupported" ? h("button", { class: "btn small", onclick: () => indexIds([f.id], true), title: t("Re-index from scratch"), text: "↻" }) : null,
         h("button", { class: "btn small", onclick: () => download(f), "aria-label": t("Download") + " " + base, text: "⭳" }),
         h("button", { class: "btn small danger", onclick: async () => { if (confirm(t("Delete {n} file(s)? Their content will disappear from search.", { n: 1 }))) { await api("/api/files/" + f.id, { method: "DELETE" }); S.selected.delete(f.id); refreshFiles(true); } }, "aria-label": t("Delete") + " " + base, text: "✕" }));
-      body.append(h("tr", { "data-id": f.id },
+      body.append(h("tr", { "data-id": f.id, class: f.mode === "rule" ? "rule" : null },
         h("td", {}, h("input", { type: "checkbox", "aria-label": base, checked: S.selected.has(f.id), onchange: (e) => { e.target.checked ? S.selected.add(f.id) : S.selected.delete(f.id); paintBar(); } })),
         h("td", { class: "name" }, h("div", { class: "fname", text: base }), dir ? h("div", { class: "fdir", text: dir }) : null),
         h("td", {}, h("span", { class: "chip kind", text: kindLabel(f.kind) + (f.ext ? " " + f.ext : "") })),
-        h("td", { class: "num", "data-label": t("Size"), text: fmtSize(f.size) }), stateCell,
+        h("td", { class: "num", "data-label": t("Size"), text: fmtSize(f.size) }), h("td", { class: "mode", "data-label": t("Mode") }, modePick), stateCell,
         h("td", { class: "num", "data-label": t("Pages"), text: f.pages || "" }), h("td", { class: "num", "data-label": t("Fragments"), text: f.chunks || "" }), acts));
     }
     $table.append(h("table", { class: "files" }, head, body));
@@ -524,7 +546,7 @@
           h("button", { class: "btn", onclick: () => { S.showKey = !S.showKey; paint(); }, text: S.showKey ? t("Hide") : t("Show") }),
           h("button", { class: "btn", onclick: () => copyText(c.key), text: t("Copy") }))),
         h("div", { class: "row" }, h("button", { class: "btn danger small", onclick: async () => { if (!confirm(t("The old key stops working everywhere it is used. Continue?"))) return; const r = await api("/api/key/rotate", { method: "POST" }); S.key = r.key; localStorage.setItem("ezrag.key", r.key); S.connect = null; showTab("connect"); }, text: t("Issue a new key") }))),
-        h("div", { class: "card" }, h("h2", { text: t("What an AI can do through this address") }), h("ul", {}, [T("search: find fragments by a question or words"), T("read_file: read a file or a page"), T("list_files: list the files"), T("get_image: look at a picture, drawing or page")].map((k) => h("li", { text: t(k) })))),
+        h("div", { class: "card" }, h("h2", { text: t("What an AI can do through this address") }), h("ul", {}, [T("search: find fragments by a question or words"), T("read_file: read a file or a page"), T("list_files: list the files"), T("get_image: look at a picture, drawing or page"), T("get_rules: the standing rules, read first in every session")].map((k) => h("li", { text: t(k) })))),
         h("div", { class: "card" }, h("h2", { text: t("How to connect") }),
           ...snippets.map(([title, code], i) => h("details", { class: "snip", open: i === 0 || null }, h("summary", { text: t(title) }), h("pre", { class: "code", text: code }),
             h("button", { class: "btn small", onclick: () => copyText(code.replaceAll("<KEY>", c.key)), text: t("Copy") }))),

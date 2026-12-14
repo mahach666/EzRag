@@ -158,5 +158,15 @@
   "Languages (comma separated)": "语言（以逗号分隔）",
   "General": "常规",
   "Index right after upload": "上传后立即建立索引",
-  "Save": "保存"
+  "Save": "保存",
+  "Mode": "模式",
+  "Reference": "参考",
+  "Rule (always)": "规则（始终）",
+  "Mode of selected ({n})": "所选项目的模式（{n}）",
+  "Upload as rules": "作为规则上传",
+  "Rule files go to the AI at the start of every session, without a search. Other files are found by search.": "规则文件会在每次会话开始时直接交给 AI，无需搜索。其他文件通过搜索查找。",
+  "Rules: {files} file(s), {chars} characters. AI clients get them at the start of every session, without a search.": "规则：{files} 个文件，{chars} 个字符。AI 客户端在每次会话开始时直接获得，无需搜索。",
+  "The rules are longer than {limit} characters, so these files are not delivered by default: {names}. Shorten them or make them reference documents.": "规则超过 {limit} 个字符，因此这些文件默认不会提供：{names}。请精简它们，或改为参考文档。",
+  "Rule files that are not indexed yet are not delivered: {names}. Press Index.": "尚未建立索引的规则文件不会提供：{names}。请点击“建立索引”。",
+  "get_rules: the standing rules, read first in every session": "get_rules：常设规则，每次会话最先读取"
 }

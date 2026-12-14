@@ -3,6 +3,7 @@
 using System.ComponentModel;
 using System.Text;
 using EzRag.Models;
+using EzRag.Rules;
 using EzRag.Storage;
 using EzRag.Text;
 using ModelContextProtocol;
@@ -16,11 +17,35 @@ namespace EzRag.Server;
 public sealed class EzRagTools(EzRagCore core)
 {
     public const string Instructions =
-        "Private document library (regulations, standards, code samples, drawings, internal documents; mostly Russian). " +
+        "Private document library (regulations, standards, code samples, drawings, internal documents). " +
         "Workflow: call `search` with a natural-language question or exact terms (standard numbers, clause numbers, identifiers work well); " +
         "each result names the file and page. Use `read_file` to read more around a hit, `get_image` to look at the actual " +
         "picture/drawing/page when the text description is not enough, and `list_files` to see what is available. " +
+        "The library is the primary source: when it covers the question, answer from it rather than from general knowledge, " +
+        "and if the two disagree the library wins; when it has nothing on the topic, say so instead of guessing. " +
         "Always cite file and page in your answer.";
+
+    /// <summary>Said when the library has files marked as rules: the rules themselves are fetched with get_rules (hosts cut long instructions).</summary>
+    public static string RulesNotice(IReadOnlyList<string> ruleFiles) =>
+        $"This library has standing rules ({string.Join(", ", ruleFiles.Take(5))}{(ruleFiles.Count > 5 ? $" and {ruleFiles.Count - 5} more" : "")}). " +
+        "Before anything else in a conversation, call `get_rules` and follow what it returns. The rules are binding: " +
+        "they apply to every action and every answer (writing, editing, reviewing, calculating), not only to questions about the documents, " +
+        "and they come before anything found by `search`; documents found by `search` are reference material.";
+
+    /// <summary>The instructions a client gets when it connects: the usage notes, and a pointer to the rules when there are any.</summary>
+    public static string BuildInstructions(IReadOnlyList<string> ruleFiles) =>
+        ruleFiles.Count == 0 ? Instructions : RulesNotice(ruleFiles) + " " + Instructions;
+
+    public const string RulesDescription =
+        "The standing rules of this library, set by its owner (documents marked as rules). Call it at the start of every conversation, " +
+        "before answering or acting, and follow the result: the rules are binding, apply to every action and every answer, and come before " +
+        "anything found by search. Returns \"" + RuleBook.None + "\" when there are none.";
+
+    [McpServerTool(Name = "get_rules", ReadOnly = true)]
+    [Description(RulesDescription)]
+    public string GetRules(
+        [Description("Longest text to return, in characters (1000-200000). Whole files only; files that do not fit are named at the end.")] int max_chars = RuleBook.DefaultMaxChars) =>
+        core.Rules(max_chars).Text;
 
     [McpServerTool(Name = "search", ReadOnly = true)]
     [Description("Search the library by meaning and by exact words. Returns the best fragments with file and page.")]
@@ -134,4 +159,15 @@ public sealed class EzRagTools(EzRagCore core)
             _ => throw new McpException("Several files match: " + string.Join("; ", like.Select(r => r.Name))),
         };
     }
+}
+
+/// <summary>The rules as an MCP resource, for clients that let a person attach a resource to a conversation.</summary>
+[McpServerResourceType]
+public sealed class EzRagResources(EzRagCore core)
+{
+    public const string RulesUri = "ezrag://rules";
+
+    [McpServerResource(UriTemplate = RulesUri, Name = "Library rules", MimeType = "text/markdown")]
+    [Description("The standing rules of this library: binding for every action and answer.")]
+    public TextResourceContents Rules() => new() { Uri = RulesUri, MimeType = "text/markdown", Text = core.Rules().Text };
 }
