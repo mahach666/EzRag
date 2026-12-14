@@ -51,10 +51,22 @@ def http_for(base: str, key: str) -> httpx.Client:
 # --------------------------------------------------------------------------- index
 
 
-def set_mode(http: httpx.Client, file_id: int, mode: str) -> str:
-    """Sets the document mode (`rule` or `reference`) once the server has modes. Returns '' or a note."""
-    r = http.patch(f"/api/files/{file_id}", json={"mode": mode})
-    return "" if r.status_code in (200, 204) else f"mode API answered {r.status_code}"
+def set_modes(http: httpx.Client, wanted: dict[int, str]) -> list[str]:
+    """Sets the document modes (`rule` or `reference`) with `POST /api/files/mode {ids, mode}` once the server has them.
+
+    Returns notes for the operator: an empty list means every document has the mode asked for.
+    """
+    notes: list[str] = []
+    for mode in sorted(set(wanted.values())):
+        ids = [i for i, m in wanted.items() if m == mode]
+        r = http.post("/api/files/mode", json={"ids": ids, "mode": mode})
+        if r.status_code not in (200, 204):
+            return [f"the server has no document modes yet (POST /api/files/mode answered {r.status_code}); every document stays a reference"]
+    listing = {f["id"]: f for f in http.get("/api/files").json()}
+    wrong = [i for i, m in wanted.items() if listing.get(i, {}).get("mode") != m]
+    if wrong:
+        notes.append(f"{len(wrong)} documents do not report the mode that was set (GET /api/files `mode`)")
+    return notes
 
 
 def cmd_index(args) -> int:
@@ -80,7 +92,7 @@ def cmd_index(args) -> int:
     listing = {f["name"]: f for f in http.get("/api/files").json()}
     modes = {d["path"]: d["mode"] for d in docs}
     bad = 0
-    notes: set[str] = set()
+    wanted: dict[int, str] = {}
     for path in modes:
         f = listing.get(path)
         if not f or f["status"] != "indexed":
@@ -88,11 +100,13 @@ def cmd_index(args) -> int:
             print(f"  NOT INDEXED {path}: {f['status'] if f else 'missing'} {(f or {}).get('error') or ''}")
             continue
         if args.modes:
-            note = set_mode(http, f["id"], modes[path] if args.modes == "file" else args.modes)
-            if note:
-                notes.add(note)
-    for n in notes:
-        print("  note:", n)
+            wanted[f["id"]] = modes[path] if args.modes == "file" else args.modes
+    if wanted:
+        for n in set_modes(http, wanted):
+            print("  note:", n)
+        rules = http.get("/api/rules")
+        if rules.status_code == 200:
+            print("  rules the server will hand to a client:", {k: v for k, v in rules.json().items() if k != "text"})
     print(f"{len(modes) - bad}/{len(modes)} indexed")
     return 1 if bad else 0
 

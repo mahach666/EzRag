@@ -43,7 +43,7 @@ session without a search). The policy documents are marked `rule`, all others `r
 | --- | --- |
 | `baseline` | not connected |
 | `rag-ref` | connected, every document is a reference: the model has to search on its own |
-| `rag-modes` | connected, documents have the mode they carry here (needs a server with document modes; `index --modes file` sets them) |
+| `rag-modes` | connected, documents have the mode they carry here (needs a server with document modes: `index --modes file` sets them with `POST /api/files/mode` and prints what `GET /api/rules` will hand to a client) |
 
 ## Running
 
@@ -79,13 +79,29 @@ need a picture or a vision model (`K20`, `K24`, `K25`) show it. Use it with `--b
 
 ## Other harnesses
 
-A harness that brings its own agent (the NetIntelligentChat chat, a CLI such as OpenCode or Codex) uses the same cases:
+**The chat itself.** `tools/KnowledgeLive` in [NetIntelligentChat](https://github.com/mahach666/NetIntelligentChat) runs the same
+`cases.json` with the code of the chat window: the built-in agent, the extension client, "Add a knowledge base"
+(`KnowledgeBaseSetup`) and the chat's own system prompt, so it shows whether the chat's wording makes a model open the
+library before it acts. Its transcripts have the schema below, so `report` puts them in the same table (the driver is
+`nic`). Conditions: `baseline` runs without the library, any other name runs with it (index the library first, with
+`--modes file` for `rag-modes`).
+
+```bash
+export EZRAG_KEY=...  MODEL_KEY=...
+dotnet run --project tools/KnowledgeLive -f net8.0 -- --cases tests/behavior/cases.json \
+    --base-url https://api.provider/v1 --model <model> --api-key-env MODEL_KEY \
+    --ezrag http://localhost:8765 --conditions baseline,rag-ref --out runs/chat
+python scripts/behavior_eval.py report runs/chat
+```
+
+**A CLI, or any harness with its own agent** (OpenCode, Codex, ...) uses the same cases:
 
 1. `cases.json` has the system prompt, the tool definitions, the cases (`prompt`, `expect`) and the files.
 2. `python scripts/behavior_eval.py actions-server` serves the action tools as an MCP server; the address
    `http://127.0.0.1:8799/r/<run id>/mcp` records the calls of one run in `actions-log/<run id>.jsonl`.
 3. The harness writes one JSON file per run, `<case>__<condition>__<n>.json`, with `case`, `condition`, `model`, `driver`,
-   `final` (the last message) and `actions` (`[{"tool": ..., "args": {...}}]`); `calls` (the library calls) is optional.
+   `final` (the last message) and `actions` (`[{"tool": ..., "args": {...}}]`); `calls` (the library calls, each with
+   `server: "ezrag"`, `tool`, `args`, `result`, `images`) is optional and only needed for the "why it failed" column.
    `report` scores them with the same checks.
 
 ## The checks

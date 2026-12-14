@@ -131,7 +131,7 @@ def run_agent(
                     except Exception as e:  # noqa: BLE001
                         text, imgs = f"Tool error: {e}", []
                         record["ok"] = False
-                record["result"] = text[:4000]
+                record["result"] = text[:24000]
                 record["images"] = len(imgs)
                 record["original"] = tool.original if tool else name
                 res.calls.append(record)
