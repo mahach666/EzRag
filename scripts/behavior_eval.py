@@ -387,6 +387,31 @@ def cmd_report(args) -> int:
     leaky = [cid for cid in valid if all(r["score"]["passed"] for r in runs[(cid, "baseline")])]
     lines += ["", f"Counterfactual check: the baseline passed {len(leaky)} of {len(valid)} knowledge/policy cases" + (f" ({', '.join(leaky)}): a model could do them without the library, they prove nothing." if leaky else ": none of them is guessable.")]
     text = "\n".join(lines) + "\n"
+    compact = []
+    for (cid, cond), rs in sorted(runs.items()):
+        for r in rs:
+            compact.append(
+                {
+                    "case": cid,
+                    "condition": cond,
+                    "repeat": r.get("repeat", 0),
+                    "driver": r.get("driver"),
+                    "passed": r["score"]["passed"],
+                    "outcome": r["score"].get("outcome"),
+                    "failed_checks": r["score"].get("failed_checks", [])[:3],
+                    "requests": r.get("requests"),
+                    "tokens": [r.get("prompt_tokens"), r.get("completion_tokens")],
+                    "seconds": r.get("seconds"),
+                    "library_calls": r.get("kb_calls"),
+                    "library_queries": [str((c.get("args") or {}).get("query") or (c.get("args") or {}).get("path") or "")[:120] for c in r.get("calls", []) if c.get("server") == "ezrag"][:6],
+                    "doc_seen": r.get("doc_seen"),
+                    "evidence_seen": r.get("evidence_seen"),
+                    "actions": [{"tool": a["tool"], "args": json.dumps(a.get("args"), ensure_ascii=False)[:160]} for a in r.get("actions", [])][:4],
+                    "final": (r.get("final") or "")[:300],
+                    "error": (r.get("error") or "")[:160],
+                }
+            )
+    (Path(args.dir) / "compact.json").write_text(json.dumps(compact, ensure_ascii=False, indent=0), encoding="utf-8")
     (Path(args.dir) / "report.md").write_text(text, encoding="utf-8")
     (Path(args.dir) / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(text)
