@@ -13,6 +13,7 @@
   "File": "Fichier",
   "PDF read by its text layer only (no layout analysis, tables or recognition).": "PDF lu uniquement par sa couche de texte (sans analyse de mise en page, de tableaux ni de reconnaissance).",
   "Full analysis failed ({e}); the text layer was used instead.": "L'analyse complète a échoué ({e}) ; la couche de texte a été utilisée à la place.",
+  "Not a valid report template ({e}); it was read as plain text.": "Modèle de rapport non valide ({e}) ; il a été lu comme du texte brut.",
   "The old {ext} format was converted with LibreOffice first.": "L'ancien format {ext} a d'abord été converti avec LibreOffice.",
   "Text recognition failed: {e}": "La reconnaissance de texte a échoué : {e}",
   "Text recognition is not available.": "La reconnaissance de texte n'est pas disponible.",

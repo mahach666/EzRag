@@ -13,6 +13,7 @@
   "File": "ファイル",
   "PDF read by its text layer only (no layout analysis, tables or recognition).": "PDF はテキストレイヤーだけで読み取りました（レイアウト解析、表、文字認識なし）。",
   "Full analysis failed ({e}); the text layer was used instead.": "完全な解析に失敗しました（{e}）。代わりにテキストレイヤーを使用しました。",
+  "Not a valid report template ({e}); it was read as plain text.": "レポートテンプレートとして無効です（{e}）。プレーンテキストとして読み込みました。",
   "The old {ext} format was converted with LibreOffice first.": "古い形式 {ext} を先に LibreOffice で変換しました。",
   "Text recognition failed: {e}": "文字認識に失敗しました：{e}",
   "Text recognition is not available.": "文字認識は利用できません。",

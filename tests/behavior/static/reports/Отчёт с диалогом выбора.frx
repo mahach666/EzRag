@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp" StartReportEvent="_StartReport" ReportInfo.Created="12/11/2026 12:00:00" ReportInfo.CreatorVersion="2026.1.2.0">
+  <ScriptText>using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Threading;
+using FastReport;
+using FastReport.Data;
+using Ascon.Pilot.DataModifier;
+using Ascon.Pilot.DataClasses;
+using Ascon.Pilot.ReportCommon;
+
+namespace FastReport
+{
+  public class ReportScript
+  {
+    // «Отчёт с диалогом выбора»: если в обозревателе ничего не выделено (objects_ids пуст),
+    // скрипт открывает окно выбора объектов клиента; затем фильтр по дате создания DateFrom..DateTo.
+    // Синтаксис C# 5: FastReport компилирует скрипт старым компилятором ($"" и ?. не поддерживаются)
+    private DataTable _objects;
+    private string _connectionId = "";
+    private string _source = "";
+    private int _selected;
+
+    private void _StartReport(object sender, EventArgs e)
+    {
+      _objects = new DataTable("Objects");
+      _objects.Columns.Add("Name", typeof(string));
+      _objects.Columns.Add("TypeTitle", typeof(string));
+      _objects.Columns.Add("Created", typeof(DateTime));
+      _objects.Columns.Add("Author", typeof(string));
+
+      var accessKey = (string)Report.GetParameterValue(ReportConstants.ACCESS_KEY_PARAM_NAME);
+      _connectionId = (string)Report.GetParameterValue(ReportConstants.CONNECTION_ID_PARAM_NAME);
+      ReportContainerKeeper.BuildReportData(accessKey, _connectionId, BuildReportData);
+
+      Report.RegisterData(_objects, "Objects");
+      Report.GetDataSource("Objects").Enabled = true;
+      Data1.DataSource = Report.GetDataSource("Objects");
+      Report.SetParameterValue("Selected", _selected);
+      Report.SetParameterValue("Found", _objects.Rows.Count);
+      Report.SetParameterValue("Source", _source);
+    }
+
+    private void BuildReportData(IReportContainer container, IReportProgressListener progress, CancellationToken cancel)
+    {
+      var backend = container.ModifierBackend;
+      var offsetValue = Report.GetParameterValue(ReportConstants.TIME_ZONE_OFFSET_PARAM_NAME);
+      var offsetMinutes = offsetValue == null ? 0 : Convert.ToInt32(offsetValue);
+      var dateFrom = ((DateTime)Report.GetParameterValue("DateFrom")).Date;
+      var dateTo = ((DateTime)Report.GetParameterValue("DateTo")).Date.AddDays(1); // DateTo включительно
+
+      var ids = ParseIds(ParamText(ReportConstants.OBJECTS_IDS_PARAM_NAME));
+      _source = "выделение в обозревателе";
+      if (ids.Count == 0)
+      {
+        _source = "окно выбора";
+        var typeNames = ParamText("source_types_names").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+          .Select(t =&gt; t.Trim()).Where(t =&gt; t.Length &gt; 0).ToArray();
+        var picked = container.DialogsService.SelectObjects(_connectionId, new ObjectSelectionParameters
+        {
+          AllowMultiSelect = true,
+          TypeNames = typeNames
+        });
+        if (picked != null)
+          foreach (var id in picked)
+            if (!ids.Contains(id))
+              ids.Add(id);
+      }
+      _selected = ids.Count;
+      if (ids.Count == 0)
+        return;
+
+      var types = backend.GetTypes();
+      var people = backend.GetPeople();
+      progress.BeginStage("Загрузка выбранных объектов", ids.Count);
+      foreach (var obj in backend.GetObjects(ids.ToArray()))
+      {
+        cancel.ThrowIfCancellationRequested();
+        progress.AddProgress(1);
+        if (obj == null || obj.Id == Guid.Empty)
+          continue;
+        var created = obj.Created.AddMinutes(offsetMinutes);
+        if (created &lt; dateFrom || created &gt;= dateTo)
+          continue;
+        INType type;
+        types.TryGetValue(obj.TypeId, out type);
+        INPerson author;
+        people.TryGetValue(obj.CreatorId, out author);
+        _objects.Rows.Add(
+          DisplayName(obj, type),
+          type != null ? type.Title : obj.TypeId.ToString(),
+          created,
+          author != null ? author.DisplayName : obj.CreatorId.ToString());
+      }
+    }
+
+    private static List&lt;Guid&gt; ParseIds(string text)
+    {
+      var ids = new List&lt;Guid&gt;();
+      foreach (var part in text.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+      {
+        Guid id;
+        if (Guid.TryParse(part.Trim(), out id) &amp;&amp; !ids.Contains(id))
+          ids.Add(id);
+      }
+      return ids;
+    }
+
+    private string ParamText(string name)
+    {
+      var value = Report.GetParameterValue(name);
+      return value == null ? "" : value.ToString();
+    }
+
+    private static string DisplayName(INObject obj, INType type)
+    {
+      var parts = new List&lt;string&gt;();
+      if (type != null)
+        foreach (var attr in type.Attributes.Where(a =&gt; a.ShowInTree).OrderBy(a =&gt; a.DisplaySortOrder))
+        {
+          DValue value;
+          if (obj.Attributes.TryGetValue(attr.Name, out value) &amp;&amp; value != null &amp;&amp; value.Value != null)
+            parts.Add(value.Value.ToString());
+        }
+      var name = string.Join(" ", parts.ToArray()).Trim();
+      return name.Length &gt; 0 ? name : "(без имени)";
+    }
+  }
+}
+</ScriptText>
+  <Dictionary>
+    <TableDataSource Name="Objects" ReferenceName="Objects" DataType="System.Int32" Enabled="true">
+      <Column Name="Name" DataType="System.String"/>
+      <Column Name="TypeTitle" DataType="System.String"/>
+      <Column Name="Created" DataType="System.DateTime"/>
+      <Column Name="Author" DataType="System.String"/>
+    </TableDataSource>
+    <Parameter Name="source_types_names" DataType="System.String" AsString="ecm_doc"/>
+    <Parameter Name="DateFrom" DataType="System.DateTime" AsString="2026-01-01" Description="Создан не раньше"/>
+    <Parameter Name="DateTo" DataType="System.DateTime" AsString="2026-12-31" Description="Создан не позже (включительно)"/>
+    <Parameter Name="Selected" DataType="System.Int32"/>
+    <Parameter Name="Found" DataType="System.Int32"/>
+    <Parameter Name="Source" DataType="System.String"/>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297" LeftMargin="10" TopMargin="10" RightMargin="10" BottomMargin="10" Watermark.Font="Arial, 60pt">
+    <ReportTitleBand Name="ReportTitle1" Width="718.2" Height="75.6">
+      <TextObject Name="Title" Width="718.2" Height="28.35" Text="Объекты, созданные за период" Font="Arial, 14pt, style=Bold"/>
+      <TextObject Name="Period" Top="28.35" Width="718.2" Height="18.9" Text="Период: с [DateFrom] по [DateTo]" Format="Date" Format.Format="dd.MM.yyyy" Font="Arial, 10pt"/>
+      <TextObject Name="Counts" Top="47.25" Width="718.2" Height="18.9" Text="Найдено объектов: [Found] из [Selected] выбранных (источник: [Source])" Font="Arial, 10pt"/>
+    </ReportTitleBand>
+    <PageHeaderBand Name="PageHeader1" Top="79.6" Width="718.2" Height="22.68">
+      <TextObject Name="H0" Width="37.8" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="№" HorzAlign="Center" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H1" Left="37.8" Width="264.6" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Наименование" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H2" Left="302.4" Width="151.2" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Тип" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H3" Left="453.6" Width="113.4" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Создан" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H4" Left="567" Width="151.2" Height="22.68" Border.Lines="All" Fill.Color="LightSteelBlue" Text="Автор" Padding="4, 0, 2, 0" VertAlign="Center" Font="Arial, 9pt, style=Bold"/>
+    </PageHeaderBand>
+    <DataBand Name="Data1" Top="106.28" Width="718.2" Height="20.79" CanGrow="true" DataSource="Objects">
+      <TextObject Name="D0" Width="37.8" Height="20.79" Border.Lines="All" GrowToBottom="true" Text="[Row#]" HorzAlign="Center" Font="Arial, 9pt"/>
+      <TextObject Name="D1" Left="37.8" Width="264.6" Height="20.79" Border.Lines="All" CanGrow="true" GrowToBottom="true" Text="[Objects.Name]" Padding="4, 2, 2, 2" Font="Arial, 9pt"/>
+      <TextObject Name="D2" Left="302.4" Width="151.2" Height="20.79" Border.Lines="All" CanGrow="true" GrowToBottom="true" Text="[Objects.TypeTitle]" Padding="4, 2, 2, 2" Font="Arial, 9pt"/>
+      <TextObject Name="D3" Left="453.6" Width="113.4" Height="20.79" Border.Lines="All" GrowToBottom="true" Text="[Objects.Created]" Format="Custom" Format.Format="dd.MM.yyyy HH:mm" Padding="4, 2, 2, 2" Font="Arial, 9pt"/>
+      <TextObject Name="D4" Left="567" Width="151.2" Height="20.79" Border.Lines="All" CanGrow="true" GrowToBottom="true" Text="[Objects.Author]" Padding="4, 2, 2, 2" Font="Arial, 9pt"/>
+    </DataBand>
+    <ReportSummaryBand Name="ReportSummary1" Top="111.07" Width="718.2" Height="22.68">
+      <TextObject Name="Empty" Width="718.2" Height="22.68" Text="Нет объектов за выбранный период." Font="Arial, 9pt, style=Italic" VisibleExpression="[Found] == 0"/>
+    </ReportSummaryBand>
+    <PageFooterBand Name="PageFooter1" Top="137.75" Width="718.2" Height="18.9">
+      <TextObject Name="F1" Width="718.2" Height="18.9" Text="Страница [Page#] из [TotalPages#]" HorzAlign="Right" Font="Arial, 8pt"/>
+    </PageFooterBand>
+  </ReportPage>
+</Report>

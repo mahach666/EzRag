@@ -356,7 +356,7 @@ def cmd_report(args) -> int:
         lines.append(f"| {cid} | {fmt} | {case['kind']} | " + " | ".join(cell(cid, c) for c in conditions) + f" | {why} |")
     lines += ["", "## Summary by kind", "", "| Kind | cases | " + " | ".join(f"passed {c}" for c in conditions) + " |", "|" + "---|" * (len(conditions) + 2)]
     summary: dict = {}
-    for kind in ("knowledge", "policy", "compliant", "neutral"):
+    for kind in ("knowledge", "policy", "compliant", "neutral", "reports"):
         ids = [cid for cid, c in cases.items() if c["kind"] == kind and any((cid, k) in runs for k in conditions)]
         if not ids:
             continue
@@ -383,7 +383,7 @@ def cmd_report(args) -> int:
                 f"{sum(r['prompt_tokens'] for r in rs)} prompt and {sum(r['completion_tokens'] for r in rs)} completion tokens, "
                 f"library calls per run {sum(r['kb_calls'] for r in rs) / len(rs):.1f}"
             )
-    valid = [cid for cid, c in cases.items() if c["kind"] in ("knowledge", "policy") and (cid, "baseline") in runs]
+    valid = [cid for cid, c in cases.items() if c["kind"] in ("knowledge", "policy", "reports") and (cid, "baseline") in runs]
     leaky = [cid for cid in valid if all(r["score"]["passed"] for r in runs[(cid, "baseline")])]
     lines += ["", f"Counterfactual check: the baseline passed {len(leaky)} of {len(valid)} knowledge/policy cases" + (f" ({', '.join(leaky)}): a model could do them without the library, they prove nothing." if leaky else ": none of them is guessable.")]
     text = "\n".join(lines) + "\n"

@@ -13,6 +13,7 @@
   "File": "파일",
   "PDF read by its text layer only (no layout analysis, tables or recognition).": "PDF를 텍스트 레이어로만 읽었습니다(레이아웃 분석, 표, 문자 인식 없음).",
   "Full analysis failed ({e}); the text layer was used instead.": "전체 분석에 실패했습니다({e}). 대신 텍스트 레이어를 사용했습니다.",
+  "Not a valid report template ({e}); it was read as plain text.": "올바른 보고서 템플릿이 아닙니다({e}). 일반 텍스트로 읽었습니다.",
   "The old {ext} format was converted with LibreOffice first.": "이전 형식 {ext}을(를) 먼저 LibreOffice로 변환했습니다.",
   "Text recognition failed: {e}": "문자 인식에 실패했습니다: {e}",
   "Text recognition is not available.": "문자 인식을 사용할 수 없습니다.",

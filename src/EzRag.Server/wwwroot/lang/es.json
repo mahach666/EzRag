@@ -13,6 +13,7 @@
   "File": "Archivo",
   "PDF read by its text layer only (no layout analysis, tables or recognition).": "PDF leído solo por su capa de texto (sin análisis de diseño, tablas ni reconocimiento).",
   "Full analysis failed ({e}); the text layer was used instead.": "El análisis completo falló ({e}); se usó la capa de texto.",
+  "Not a valid report template ({e}); it was read as plain text.": "No es una plantilla de informe válida ({e}); se leyó como texto sin formato.",
   "The old {ext} format was converted with LibreOffice first.": "El formato antiguo {ext} se convirtió antes con LibreOffice.",
   "Text recognition failed: {e}": "Falló el reconocimiento de texto: {e}",
   "Text recognition is not available.": "El reconocimiento de texto no está disponible.",

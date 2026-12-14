@@ -125,6 +125,7 @@
   const WARNINGS = {
     simple_pdf: T("PDF read by its text layer only (no layout analysis, tables or recognition)."),
     docling_failed: T("Full analysis failed ({e}); the text layer was used instead."),
+    report_read_as_text: T("Not a valid report template ({e}); it was read as plain text."),
     legacy_converted: T("The old {ext} format was converted with LibreOffice first."),
     ocr_failed: T("Text recognition failed: {e}"),
     ocr_missing: T("Text recognition is not available."),

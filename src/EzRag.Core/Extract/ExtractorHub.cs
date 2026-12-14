@@ -63,7 +63,8 @@ public sealed class ExtractorHub
         catch (ExtractorException e) when (e is not UnsupportedException)
         {
             var parsed = await _plain.ExtractAsync(path, outDir, opts, ct);
-            parsed.Warnings.Add(Warning.Of("report_read_as_text", $"Read as plain text: {e.Message}", ("e", e.Message.Length > 200 ? e.Message[..200] : e.Message)));
+            var why = e.Message.Length > 200 ? e.Message[..200] : e.Message;
+            parsed.Warnings.Add(Warning.Of("report_read_as_text", $"Not a valid report template ({why}); it was read as plain text.", ("e", why)));
             return parsed;
         }
     }

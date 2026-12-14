@@ -77,7 +77,7 @@ public sealed class EzRagTools(EzRagCore core)
             var head = h.Heading.Length > 0 ? $" · {h.Heading}" : "";
             var img = h.Image.Length > 0 ? $" · picture available: get_image(chunk_id={h.ChunkId})" : "";
             sb.Append($"[{i + 1}] {where}{head} · {h.Kind} · chunk {h.ChunkId}{img}\n");
-            sb.Append(TextTools.Clip(h.Text, 1200)).Append("\n\n");
+            sb.Append(TextTools.Snippet(h.Text, query, 1200)).Append("\n\n");
         }
         return sb.ToString().Trim();
     }

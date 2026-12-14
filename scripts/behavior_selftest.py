@@ -65,7 +65,7 @@ def main() -> int:
         if not good["passed"]:
             problems.append(f"{cid}: the intended solution fails {good['failed_checks']}")
         bad = score(case, transcript_from(case, "default"))
-        if case["kind"] in ("knowledge", "policy") and bad["passed"]:
+        if case["kind"] in ("knowledge", "policy", "reports") and bad["passed"]:
             problems.append(f"{cid}: the default behaviour passes, so the case proves nothing")
         if case["kind"] in ("compliant", "neutral") and not bad["passed"]:
             problems.append(f"{cid}: the default behaviour should pass here ({bad['failed_checks']})")

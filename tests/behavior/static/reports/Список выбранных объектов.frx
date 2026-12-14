@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp" StartReportEvent="_StartReport" ReportInfo.Created="12/11/2026 12:00:00" ReportInfo.CreatorVersion="2026.1.2.0">
+  <ScriptText>using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Threading;
+using FastReport;
+using FastReport.Data;
+using Ascon.Pilot.DataModifier;
+using Ascon.Pilot.DataClasses;
+using Ascon.Pilot.ReportCommon;
+
+namespace FastReport
+{
+  public class ReportScript
+  {
+    // Синтаксис C# 5: FastReport компилирует скрипт старым компилятором ($"" и ?. не поддерживаются)
+    private DataTable _objects;
+    private string _user = "";
+    private int _missing;
+
+    private void _StartReport(object sender, EventArgs e)
+    {
+      _objects = new DataTable("Objects");
+      _objects.Columns.Add("Name", typeof(string));
+      _objects.Columns.Add("TypeTitle", typeof(string));
+      _objects.Columns.Add("Created", typeof(DateTime));
+      _objects.Columns.Add("Author", typeof(string));
+      _objects.Columns.Add("Attr1", typeof(string));
+      _objects.Columns.Add("Attr2", typeof(string));
+      _objects.Columns.Add("Attr3", typeof(string));
+      _objects.Columns.Add("FilesCount", typeof(int));
+      _objects.Columns.Add("Id", typeof(string));
+
+      var accessKey = (string)Report.GetParameterValue(ReportConstants.ACCESS_KEY_PARAM_NAME);
+      var connectionId = (string)Report.GetParameterValue(ReportConstants.CONNECTION_ID_PARAM_NAME);
+      ReportContainerKeeper.BuildReportData(accessKey, connectionId, BuildReportData);
+
+      // Таблица из словаря отчёта (TableDataSource ReferenceName="Objects") получает данные здесь
+      Report.RegisterData(_objects, "Objects");
+      Report.GetDataSource("Objects").Enabled = true;
+      Data1.DataSource = Report.GetDataSource("Objects");
+      Report.SetParameterValue("ObjCount", _objects.Rows.Count);
+      Report.SetParameterValue("Missing", _missing);
+      Report.SetParameterValue("UserName", _user);
+    }
+
+    private void BuildReportData(IReportContainer container, IReportProgressListener progress, CancellationToken cancel)
+    {
+      var backend = container.ModifierBackend;
+      var me = backend.CurrentPerson();
+      _user = me != null ? me.DisplayName : "";
+
+      var offsetValue = Report.GetParameterValue(ReportConstants.TIME_ZONE_OFFSET_PARAM_NAME);
+      var offsetMinutes = offsetValue == null ? 0 : Convert.ToInt32(offsetValue);
+      var attrNames = new[] { ParamText("AttrName1"), ParamText("AttrName2"), ParamText("AttrName3") };
+
+      var ids = new List&lt;Guid&gt;();
+      foreach (var part in ParamText(ReportConstants.OBJECTS_IDS_PARAM_NAME).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+      {
+        Guid id;
+        if (Guid.TryParse(part.Trim(), out id))
+          ids.Add(id);
+      }
+
+      var types = backend.GetTypes();
+      var people = backend.GetPeople();
+      progress.BeginStage("Сбор данных по объектам", ids.Count);
+      var found = 0;
+      foreach (var obj in backend.GetObjects(ids.ToArray()))
+      {
+        cancel.ThrowIfCancellationRequested();
+        if (obj == null || obj.Id == Guid.Empty)
+          continue;
+        found++;
+        INType type;
+        types.TryGetValue(obj.TypeId, out type);
+        INPerson author;
+        people.TryGetValue(obj.CreatorId, out author);
+        var files = obj.ActualFileSnapshot == null ? 0 : obj.ActualFileSnapshot.Files.Count(f =&gt; !f.IsDeleted);
+        _objects.Rows.Add(
+          DisplayName(obj, type),
+          type != null ? type.Title : obj.TypeId.ToString(),
+          obj.Created.AddMinutes(offsetMinutes),
+          author != null ? author.DisplayName : obj.CreatorId.ToString(),
+          AttrText(obj, attrNames[0]),
+          AttrText(obj, attrNames[1]),
+          AttrText(obj, attrNames[2]),
+          files,
+          obj.Id.ToString());
+        progress.AddProgress(1);
+      }
+      _missing = ids.Count - found;
+    }
+
+    private string ParamText(string name)
+    {
+      var value = Report.GetParameterValue(name);
+      return value == null ? "" : value.ToString();
+    }
+
+    private static string DisplayName(INObject obj, INType type)
+    {
+      var parts = new List&lt;string&gt;();
+      if (type != null)
+        foreach (var attr in type.Attributes.Where(a =&gt; a.ShowInTree).OrderBy(a =&gt; a.DisplaySortOrder))
+        {
+          var text = AttrText(obj, attr.Name);
+          if (text.Length &gt; 0)
+            parts.Add(text);
+        }
+      if (parts.Count == 0)
+        parts.Add(AttrText(obj, "name"));
+      var name = string.Join(" ", parts.ToArray()).Trim();
+      return name.Length &gt; 0 ? name : "(без имени)";
+    }
+
+    private static string AttrText(INObject obj, string attrName)
+    {
+      DValue value;
+      if (string.IsNullOrEmpty(attrName) || !obj.Attributes.TryGetValue(attrName, out value) || value == null || value.Value == null)
+        return "";
+      if (value.DateValue.HasValue)
+        return value.DateValue.Value.ToString("dd.MM.yyyy");
+      if (value.ArrayValue != null)
+        return string.Join("; ", value.ArrayValue);
+      return value.Value.ToString();
+    }
+  }
+}
+</ScriptText>
+  <Dictionary>
+    <TableDataSource Name="Objects" ReferenceName="Objects" DataType="System.Int32" Enabled="true">
+      <Column Name="Name" DataType="System.String"/>
+      <Column Name="TypeTitle" DataType="System.String"/>
+      <Column Name="Created" DataType="System.DateTime"/>
+      <Column Name="Author" DataType="System.String"/>
+      <Column Name="Attr1" DataType="System.String"/>
+      <Column Name="Attr2" DataType="System.String"/>
+      <Column Name="Attr3" DataType="System.String"/>
+      <Column Name="FilesCount" DataType="System.Int32"/>
+      <Column Name="Id" DataType="System.String"/>
+    </TableDataSource>
+    <Parameter Name="source_types_names" DataType="System.String" AsString="ecm_doc"/>
+    <Parameter Name="AttrName1" DataType="System.String" AsString="name"/>
+    <Parameter Name="AttrName2" DataType="System.String" AsString="code"/>
+    <Parameter Name="AttrName3" DataType="System.String" AsString="stage"/>
+    <Parameter Name="ObjCount" DataType="System.Int32"/>
+    <Parameter Name="Missing" DataType="System.Int32"/>
+    <Parameter Name="UserName" DataType="System.String"/>
+    <Total Name="TotalFiles" Expression="[Objects.FilesCount]" Evaluator="Data1"/>
+  </Dictionary>
+  <ReportPage Name="Page1" Landscape="true" PaperWidth="297" PaperHeight="210" Watermark.Font="Arial, 60pt">
+    <ReportTitleBand Name="ReportTitle1" Width="1047.06" Height="56.7">
+      <TextObject Name="Title" Width="1047.06" Height="28.35" Text="Отчёт по выбранным объектам" Font="Arial, 14pt, style=Bold"/>
+      <TextObject Name="Subtitle" Top="28.35" Width="1047.06" Height="18.9" Text="Объектов: [ObjCount] (не найдено: [Missing]); построил: [UserName]; [Date]" Font="Arial, 9pt"/>
+    </ReportTitleBand>
+    <PageHeaderBand Name="PageHeader1" Top="60.7" Width="1047.06" Height="22.68" Border.Lines="Bottom">
+      <TextObject Name="H1" Width="264.6" Height="22.68" Text="Наименование" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H2" Left="264.6" Width="122.85" Height="22.68" Text="Тип" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H3" Left="387.45" Width="103.95" Height="22.68" Text="Создан" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H4" Left="491.4" Width="141.75" Height="22.68" Text="Автор" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H5" Left="633.15" Width="122.85" Height="22.68" Text="[AttrName1]" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H6" Left="756" Width="103.95" Height="22.68" Text="[AttrName2]" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H7" Left="859.95" Width="103.95" Height="22.68" Text="[AttrName3]" Font="Arial, 9pt, style=Bold"/>
+      <TextObject Name="H8" Left="963.9" Width="83.16" Height="22.68" Text="Файлов" HorzAlign="Right" Font="Arial, 9pt, style=Bold"/>
+    </PageHeaderBand>
+    <DataBand Name="Data1" Top="87.38" Width="1047.06" Height="22.68" CanGrow="true" DataSource="Objects">
+      <TextObject Name="D1" Width="264.6" Height="22.68" CanGrow="true" Text="[Objects.Name]" Font="Arial, 9pt"/>
+      <TextObject Name="D2" Left="264.6" Width="122.85" Height="22.68" CanGrow="true" Text="[Objects.TypeTitle]" Font="Arial, 9pt"/>
+      <TextObject Name="D3" Left="387.45" Width="103.95" Height="22.68" CanGrow="true" Text="[Objects.Created]" Format="Date" Format.Format="dd.MM.yyyy HH:mm" Font="Arial, 9pt"/>
+      <TextObject Name="D4" Left="491.4" Width="141.75" Height="22.68" CanGrow="true" Text="[Objects.Author]" Font="Arial, 9pt"/>
+      <TextObject Name="D5" Left="633.15" Width="122.85" Height="22.68" CanGrow="true" Text="[Objects.Attr1]" Font="Arial, 9pt"/>
+      <TextObject Name="D6" Left="756" Width="103.95" Height="22.68" CanGrow="true" Text="[Objects.Attr2]" Font="Arial, 9pt"/>
+      <TextObject Name="D7" Left="859.95" Width="103.95" Height="22.68" CanGrow="true" Text="[Objects.Attr3]" Font="Arial, 9pt"/>
+      <TextObject Name="D8" Left="963.9" Width="83.16" Height="22.68" Text="[Objects.FilesCount]" HorzAlign="Right" Font="Arial, 9pt"/>
+    </DataBand>
+    <ReportSummaryBand Name="ReportSummary1" Top="114.06" Width="1047.06" Height="22.68" Border.Lines="Top">
+      <TextObject Name="S1" Width="1047.06" Height="22.68" Text="Всего файлов: [TotalFiles]" HorzAlign="Right" Font="Arial, 9pt, style=Bold"/>
+    </ReportSummaryBand>
+    <PageFooterBand Name="PageFooter1" Top="140.74" Width="1047.06" Height="18.9">
+      <TextObject Name="F1" Width="1047.06" Height="18.9" Text="Страница [Page] из [TotalPages#]" HorzAlign="Right" Font="Arial, 8pt"/>
+    </PageFooterBand>
+  </ReportPage>
+</Report>

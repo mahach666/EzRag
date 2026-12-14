@@ -73,6 +73,27 @@ public class TextToolsTests
     }
 
     [Fact]
+    public void A_snippet_shows_the_lines_that_matched_not_the_start_of_a_long_fragment()
+    {
+        var code = string.Join('\n', Enumerable.Range(1, 80).Select(i => i == 70 ? "var real = obj.Attributes[SystemAttributes.SHORTCUT_OBJECT_ID];" : $"var filler{i} = Step({i}); // nothing here"));
+        var snippet = TextTools.Snippet(code, "ярлык SHORTCUT_OBJECT_ID в отчёте", 600);
+        Assert.Contains("SHORTCUT_OBJECT_ID", snippet);
+        Assert.StartsWith("…\n", snippet);
+        Assert.True(snippet.Length <= 620);
+        // what fits is returned as it is, and a query that matches nothing falls back to the start
+        Assert.Equal("коротко", TextTools.Snippet("коротко", "что угодно", 600));
+        Assert.StartsWith("var filler1 =", TextTools.Snippet(code, "совсем другое слово", 600));
+        // the window with more of the query's words wins over one with a single repeated word
+        var text = string.Join('\n', Enumerable.Range(1, 60).Select(i => i switch
+        {
+            5 => "apple apple apple apple",
+            50 => "apple pear",
+            _ => $"line {i} ............................................................",
+        }));
+        Assert.Contains("apple pear", TextTools.Snippet(text, "apple pear", 400));
+    }
+
+    [Fact]
     public void Clip_cuts_at_a_word_boundary()
     {
         var clipped = TextTools.Clip("один два три четыре пять", 12);
