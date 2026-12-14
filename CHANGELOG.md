@@ -22,6 +22,10 @@ Found by a live check of the picture descriptions with a real vision model (a 3B
 - A CAD sheet saved as PDF has a text layer, so it counted as a readable page and got no picture and no description. Pages that
   are mostly vector lines are now drawn and described like the pictures of DXF files (with a vision model set).
 
+- While Docling was converting a file, EzRag asked for its status in a tight loop when the service answered at once (about 16,000
+  requests and 4 MB of log in a minute for four documents). There is now a pause between the checks (0.5 s, growing to 3 s), and
+  the compose file keeps at most three 10 MB log files per container.
+
 ### Changed
 
 - Files read before this version are read again on the next Index (the reading version went from 3 to 4), so that PDF drawings

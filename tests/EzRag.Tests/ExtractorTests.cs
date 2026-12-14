@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using EzRag.Extract;
 using EzRag.Tests.Support;
@@ -104,6 +105,50 @@ public class DoclingClientTests
         var form = serve.LastForm.First();
         Assert.Equal("json", form["to_formats"]);
         Assert.Equal("embedded", form["image_export_mode"]);
+    }
+
+    /// <summary>Answers like a docling-serve that ignores "wait": every status check returns at once, "started" a few times, then "success".</summary>
+    private sealed class ImpatientDocling(int pending) : HttpMessageHandler
+    {
+        public int Polls;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            object body;
+            if (path.EndsWith("/convert/file/async", StringComparison.Ordinal)) body = new { task_id = "t1", task_status = "pending" };
+            else if (path.Contains("/status/poll/", StringComparison.Ordinal)) body = new { task_id = "t1", task_status = Interlocked.Increment(ref Polls) > pending ? "success" : "started" };
+            else body = new { document = new { json_content = new { texts = Array.Empty<string>() } }, status = "success" };
+            return Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(body) });
+        }
+    }
+
+    [Fact]
+    public async Task A_service_that_answers_status_checks_at_once_is_not_asked_in_a_tight_loop()
+    {
+        var handler = new ImpatientDocling(pending: 4);
+        using var http = new HttpClient(handler);
+        var client = new DoclingClient(http, "http://docling.test") { MinPollInterval = TimeSpan.FromMilliseconds(60), MaxPollInterval = TimeSpan.FromMilliseconds(60) };
+        using var dir = new TempDir();
+        var path = dir.File("a.docx");
+        File.WriteAllBytes(path, [1]);
+
+        var started = DateTime.UtcNow;
+        await client.ConvertAsync(path, new ExtractOptions());
+        var took = DateTime.UtcNow - started;
+
+        Assert.Equal(5, handler.Polls);
+        // four "started" answers, a pause after each of them; no pause once it has finished
+        Assert.True(took >= TimeSpan.FromMilliseconds(4 * 60 - 20), $"took only {took.TotalMilliseconds:0} ms");
+    }
+
+    [Fact]
+    public void The_pause_between_status_checks_defaults_to_half_a_second_up_to_three()
+    {
+        using var http = new HttpClient();
+        var client = new DoclingClient(http, "http://docling.test");
+        Assert.Equal(TimeSpan.FromMilliseconds(500), client.MinPollInterval);
+        Assert.Equal(TimeSpan.FromSeconds(3), client.MaxPollInterval);
     }
 
     [Fact]

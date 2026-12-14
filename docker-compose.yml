@@ -22,6 +22,11 @@ services:
       - "host.docker.internal:host-gateway"
     depends_on:
       - docling
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       EZRAG_DOCLING_URL: http://docling:5001
       # All optional: empty means "set it in the web page instead". A value here wins over the page.
@@ -42,6 +47,7 @@ services:
         PRELOAD_MODELS: ${EZRAG_PRELOAD_MODELS:-1}
     image: ${EZRAG_DOCLING_IMAGE:-ezrag-docling:local}
     restart: unless-stopped
+    logging: *logging
     # Not published: only EzRag talks to it, inside the compose network.
     expose:
       - "5001"
