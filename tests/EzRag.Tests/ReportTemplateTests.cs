@@ -6,7 +6,8 @@ namespace EzRag.Tests;
 public class ReportTemplateTests
 {
     private static string Overview(ParsedDocument doc) => doc.Blocks.First(b => b.Type == BlockType.Text).Text;
-    private static string Script(ParsedDocument doc) => doc.Blocks.First(b => b.Type == BlockType.Code).Text;
+    private static string Script(ParsedDocument doc) => doc.Blocks.First(b => b.Type == BlockType.Code && b.Meta["language"] == "csharp").Text;
+    private static string Skeleton(ParsedDocument doc) => doc.Blocks.First(b => b.Type == BlockType.Code && b.Meta["language"] == "xml").Text;
 
     [Fact]
     public void A_repx_gets_an_outline_and_its_script_as_readable_code()
@@ -32,7 +33,48 @@ public class ReportTemplateTests
         Assert.DoesNotContain("&gt;", script);
         Assert.Contains("\n", script); // real line breaks, not one long attribute
         Assert.Contains("LongRunning.Start(this, () => {", script);
-        Assert.Equal("csharp", doc.Blocks.First(b => b.Type == BlockType.Code).Meta["language"]);
+        Assert.Contains(doc.Blocks, b => b.Type == BlockType.Code && b.Meta["language"] == "csharp");
+    }
+
+    [Fact]
+    public void A_repx_shows_where_the_script_and_its_handlers_live_without_the_layout_noise()
+    {
+        var doc = ReportTemplateExtractor.Read(Paths.CorpusFile("reports/chats_by_project.repx"), "chats_by_project");
+        var outline = Overview(doc);
+        Assert.Contains("stored in the attribute ScriptsSource of the root element XtraReportsLayoutSerializer", outline);
+        Assert.Contains("<Scripts OnDataSourceDemanded=\"PilotReport_DataSourceDemanded\" />", outline);
+
+        var xml = Skeleton(doc);
+        Assert.StartsWith("<XtraReportsLayoutSerializer ", xml);
+        Assert.Contains("ScriptsSource=\"(the C# script", xml); // the name of the attribute, not its escaped value
+        Assert.DoesNotContain("LongRunning", xml);
+        Assert.Contains("<Scripts Ref=", xml);
+        Assert.Contains("OnDataSourceDemanded=\"PilotReport_DataSourceDemanded\"", xml);
+        Assert.Contains("ControlType=\"DetailBand\"", xml);
+        Assert.Contains("<ObjectStorage>", xml);
+        Assert.Contains("Type=\"#Ref-", xml);
+        Assert.Contains("styles left out", xml);
+        Assert.DoesNotContain("Font=", xml);
+        Assert.DoesNotContain("Padding=", xml);
+        Assert.DoesNotContain("StylePriority", xml);
+        Assert.True(xml.Length < 14_100);
+        Assert.DoesNotContain("XtraReportsLayoutSerializer", Script(doc));
+        System.Xml.Linq.XDocument.Parse(xml); // it stays well-formed XML
+    }
+
+    [Fact]
+    public void A_frx_shows_the_script_element_and_the_start_attribute()
+    {
+        var doc = ReportTemplateExtractor.Read(Paths.CorpusFile("reports/selected_objects_with_children.frx"), "selected");
+        Assert.Contains("stored in the element ScriptText of the root element Report", Overview(doc));
+        var xml = Skeleton(doc);
+        Assert.Contains("StartReportEvent=\"_StartReport\"", xml);
+        Assert.Contains("<ScriptText>(the C# script of the report, shown decoded as code)</ScriptText>", xml);
+        Assert.Contains("<TableDataSource ", xml);
+        Assert.Contains("<DataBand ", xml);
+        Assert.DoesNotContain("BuildReportData", xml);
+        Assert.DoesNotContain("Font=", xml);
+        System.Xml.Linq.XDocument.Parse(xml);
     }
 
     [Fact]
@@ -41,7 +83,7 @@ public class ReportTemplateTests
         var doc = ReportTemplateExtractor.Read(Paths.CorpusFile("reports/selected_objects_with_children.frx"), "selected");
         Assert.Equal("report-fastreport", doc.Parser);
         var outline = Overview(doc);
-        Assert.Contains("The report starts in script method _StartReport.", outline);
+        Assert.Contains("The report starts in script method _StartReport (the attribute StartReportEvent of the root element Report).", outline);
         Assert.Contains("source_types_names, type String, value ecm_doc", outline);
         Assert.Contains("Items: ParentId (String)", outline);
         Assert.Contains("SizeMb (Double)", outline);
@@ -72,7 +114,7 @@ public class ReportTemplateTests
         File.WriteAllText(dir.File("plain.frx"),
             "<Report><Dictionary><Parameter Name=\"Year\" DataType=\"System.Int32\"/></Dictionary><ReportPage Name=\"Page1\"><ReportTitleBand Name=\"T\"><TextObject Name=\"t1\" Text=\"Year [Year]\"/></ReportTitleBand></ReportPage></Report>");
         var doc = ReportTemplateExtractor.Read(dir.File("plain.frx"), "plain");
-        Assert.DoesNotContain(doc.Blocks, b => b.Type == BlockType.Code);
+        Assert.DoesNotContain(doc.Blocks, b => b.Type == BlockType.Code && b.Meta["language"] == "csharp");
         Assert.Contains("Year, type Int32", Overview(doc));
         Assert.Contains("The template has no script.", Overview(doc));
     }

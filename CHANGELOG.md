@@ -32,8 +32,11 @@ Found by the behaviour tests (a real model working through 42 tasks against a li
   read as plain XML: the whole C# script sat in one attribute with every line break written as `&#xD;&#xA;`, a fragment could start in
   the middle of a method, and 15% of the indexed text of a set of real reports was escapes and layout noise. Now a report gets an
   outline (parameters with their types, calculated fields, data members, bands, the texts and field bindings of the page, event
-  handlers, the methods of the script) and then its script as readable code. Fifteen real reports went from 214 fragments and 408,000
-  characters to 93 fragments and 161,000, with no escapes. A file that is not valid XML is still indexed as text, with a note. Such
+  handlers, the methods of the script), the skeleton of the XML (the names of the elements and attributes that wire the template,
+  with the layout left out: where the script lives, which attribute names its handlers, how bands and bindings are written) and then
+  its script as readable code. A set of real reports went from 214 fragments and 408,000 characters to 93 fragments and 161,000, with
+  no escapes (the skeleton adds about three small fragments to each report). The skeleton is there for a model that has to write a new template: in a real run it had the outline and the
+  code of the ready reports but invented the XML around the script, and the script never ran. A file that is not valid XML is still indexed as text, with a note. Such
   files are read again once, on the next start.
 - `scripts/reports_retrieval.py` and the `reports` cases of the behaviour tests (see `tests/behavior/README.md`).
 

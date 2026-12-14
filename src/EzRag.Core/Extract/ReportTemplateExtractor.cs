@@ -10,8 +10,10 @@ namespace EzRag.Extract;
 /// text they are nearly useless: a <c>.repx</c> keeps the whole C# script in one attribute with every line break written as
 /// <c>&amp;#xD;&amp;#xA;</c>, the layout is pages of style noise, and a chunk may start in the middle of a method.
 /// This reader gives a template what a person looks at first: an outline (parameters, calculated fields, data members, bands,
-/// the texts and field bindings of the page, the event handlers and the methods of the script) and then the script itself as
-/// readable code.
+/// the texts and field bindings of the page, the event handlers and the methods of the script), the skeleton of the XML (the
+/// names of the elements and attributes that wire the template together, without the layout noise) and then the script itself
+/// as readable code. The skeleton matters to a model that has to write a new template: without it the model knows what a ready
+/// report says but not where in the file it is written (it invents element names, and the script never runs).
 /// </summary>
 public sealed partial class ReportTemplateExtractor : IExtractor
 {
@@ -61,6 +63,17 @@ public sealed partial class ReportTemplateExtractor : IExtractor
         {
             $"Pilot report template, DevExpress XtraReports (.repx). {PageLine(root)}",
         };
+        var handlers = root.Descendants("Scripts").SelectMany(s => s.Attributes().Where(a => a.Name.LocalName.StartsWith("On", StringComparison.Ordinal))
+            .Select(a => (Event: a.Name.LocalName[2..], Owner: OwnerName(s), Attribute: a))).ToList();
+        if (script.Length > 0)
+            lines.Add("The C# script is stored in the attribute ScriptsSource of the root element XtraReportsLayoutSerializer (XML-escaped, as one attribute), not in an element; it is shown decoded below.");
+        if (handlers.Count > 0)
+        {
+            var first = handlers[0].Attribute;
+            lines.Add($"The script methods that run on events are named by On<Event> attributes of Scripts elements, for example <Scripts {first.Name.LocalName}=\"{first.Value}\" />, a child of the report or of a control; they are not attributes of the root element.");
+        }
+        if (root.Descendants("ExpressionBindings").Any())
+            lines.Add("A control shows data through ExpressionBindings items (EventName, PropertyName, Expression); a parameter type is an ObjectStorage item referenced as Type=\"#Ref-N\".");
 
         var parameters = (root.Element("Parameters")?.Elements() ?? []).Select(p =>
         {
@@ -105,11 +118,9 @@ public sealed partial class ReportTemplateExtractor : IExtractor
         }
         Section(lines, "Texts and field bindings on the page", texts);
 
-        var handlers = root.Descendants("Scripts").SelectMany(s => s.Attributes().Where(a => a.Name.LocalName.StartsWith("On", StringComparison.Ordinal))
-            .Select(a => $"{a.Name.LocalName[2..]} of {OwnerName(s)}: {a.Value}")).ToList();
-        Section(lines, "Event handlers", handlers);
+        Section(lines, "Event handlers", handlers.Select(h => $"{h.Event} of {h.Owner}: {h.Attribute.Value}").ToList());
 
-        return Build(title, lines, script, "XtraReports");
+        return Build(title, lines, Skeleton(root), script, "XtraReports");
     }
 
     // -- FastReport ----------------------------------------------------------------------------------
@@ -117,8 +128,9 @@ public sealed partial class ReportTemplateExtractor : IExtractor
     {
         var script = root.Element("ScriptText")?.Value ?? "";
         var lines = new List<string> { "Pilot report template, FastReport (.frx)." };
+        if (script.Length > 0) lines.Add("The C# script is stored in the element ScriptText of the root element Report; it is shown decoded below.");
         var start = root.Attribute("StartReportEvent")?.Value;
-        if (!string.IsNullOrEmpty(start)) lines[0] += $" The report starts in script method {start}.";
+        if (!string.IsNullOrEmpty(start)) lines.Add($"The report starts in script method {start} (the attribute StartReportEvent of the root element Report).");
 
         var dictionary = root.Element("Dictionary");
         var parameters = (dictionary?.Elements("Parameter") ?? []).Select(p =>
@@ -148,11 +160,11 @@ public sealed partial class ReportTemplateExtractor : IExtractor
             .Select(t => $"{t.Name}: \"{Clip(Flat(t.Text), 160)}\"").ToList();
         Section(lines, "Texts and field bindings on the page", texts);
 
-        return Build(title, lines, script, "FastReport");
+        return Build(title, lines, Skeleton(root), script, "FastReport");
     }
 
     // -- common --------------------------------------------------------------------------------------
-    private static ParsedDocument Build(string title, List<string> outline, string script, string engine)
+    private static ParsedDocument Build(string title, List<string> outline, string skeleton, string script, string engine)
     {
         var blocks = new List<Block> { Block.Of(BlockType.Heading, title, level: 1) };
         script = script.Replace("\r\n", "\n").Replace('\r', '\n').Trim('\n', ' ', '\t');
@@ -163,6 +175,8 @@ public sealed partial class ReportTemplateExtractor : IExtractor
             if (methods.Count > 0) outline.Add("Script methods: " + string.Join(", ", methods.Take(MaxListed)) + ".");
         }
         blocks.Add(Block.Of(BlockType.Text, string.Join('\n', outline)));
+        blocks.Add(Block.Of(BlockType.Heading, "Structure of the file (XML skeleton, layout left out)", level: 2));
+        blocks.Add(new Block { Type = BlockType.Code, Text = skeleton, Meta = { ["language"] = "xml" } });
         if (script.Length > 0)
         {
             blocks.Add(Block.Of(BlockType.Heading, "Script (C#)", level: 2));
@@ -174,6 +188,84 @@ public sealed partial class ReportTemplateExtractor : IExtractor
             blocks[1].Text = string.Join('\n', outline);
         }
         return new ParsedDocument { Blocks = blocks, Parser = "report-" + engine.ToLowerInvariant() };
+    }
+
+    // -- the XML skeleton ----------------------------------------------------------------------------
+    private const int SkeletonMaxChars = 14_000;
+    private const int MaxSiblingsTop = 25;
+    private const int MaxSiblingsDeep = 4;
+
+    /// <summary>Attributes that say what a template is made of or how it is wired; the rest (fonts, sizes, colours, padding) is layout.</summary>
+    private static readonly HashSet<string> SkeletonAttributes = new(StringComparer.Ordinal)
+    {
+        "Ref", "ControlType", "Name", "Description", "Type", "ValueInfo", "Key", "Value", "Text", "DataMember", "DataSource", "FieldName",
+        "Expression", "PropertyName", "EventName", "FieldType", "Level", "ObjectType", "Content", "SerializerVersion", "Version", "PaperKind",
+        "PageWidth", "PageHeight", "Landscape", "Visible", "Running", "ScriptsSource", "ScriptLanguage", "ReferenceName", "DataType", "Enabled",
+        "TableName", "AsString", "Condition", "TotalType", "Evaluator",
+    };
+
+    private sealed class Budget(int nodes)
+    {
+        public int Left = nodes;
+    }
+
+    /// <summary>
+    /// The template as XML, cut down to what wires it: the root with its identifying attributes, parameters, bands and controls with
+    /// their names and bindings, the Scripts elements with their handler attributes, the object storage. The script itself is replaced by a
+    /// note (it is shown as code next to it), the style sheet and the style priorities are left out.
+    /// </summary>
+    private static string Skeleton(XElement root)
+    {
+        var copy = new XElement(root.Name);
+        foreach (var a in root.Attributes()) AddAttribute(copy, a);
+        foreach (var child in root.Elements())
+        {
+            var name = child.Name.LocalName;
+            if (name == "ScriptText") copy.Add(new XElement(child.Name, "(the C# script of the report, shown decoded as code)"));
+            else if (name == "StyleSheet") copy.Add(new XElement(child.Name, new XComment($" {child.Elements().Count()} styles left out ")));
+            else copy.Add(Prune(child, 1, new Budget(name is "Bands" or "ReportPage" ? 40 : 20)));
+        }
+        var text = copy.ToString();
+        if (text.Length <= SkeletonMaxChars) return text;
+        var cut = text.LastIndexOf('\n', SkeletonMaxChars);
+        return text[..(cut > 0 ? cut : SkeletonMaxChars)] + "\n<!-- … the rest of the skeleton is left out -->";
+    }
+
+    private static XElement Prune(XElement e, int depth, Budget budget)
+    {
+        budget.Left--;
+        var copy = new XElement(e.Name);
+        foreach (var a in e.Attributes()) AddAttribute(copy, a);
+        var children = e.Elements().Where(c => c.Name.LocalName != "StylePriority").ToList();
+        if (children.Count == 0)
+        {
+            var text = Flat(e.Value);
+            if (text.Length is > 0 and <= 120) copy.Value = text;
+            return copy;
+        }
+        var shown = 0;
+        foreach (var c in children)
+        {
+            if (budget.Left <= 0 || shown >= (depth <= 1 ? MaxSiblingsTop : MaxSiblingsDeep))
+            {
+                copy.Add(new XComment($" … {children.Count - shown} more elements left out "));
+                break;
+            }
+            copy.Add(Prune(c, depth + 1, budget));
+            shown++;
+        }
+        return copy;
+    }
+
+    private static void AddAttribute(XElement copy, XAttribute a)
+    {
+        if (a.IsNamespaceDeclaration) return;
+        var name = a.Name.LocalName;
+        var handler = (name.Length > 2 && name.StartsWith("On", StringComparison.Ordinal) && char.IsUpper(name[2])) || name.EndsWith("Event", StringComparison.Ordinal);
+        if (!handler && !SkeletonAttributes.Contains(name)) return;
+        var value = name == "ScriptsSource" ? "(the C# script of the report, XML-escaped; shown decoded as code)"
+            : Clip(Flat(a.Value), name is "ControlType" or "Type" or "Content" ? 200 : 140);
+        copy.SetAttributeValue(a.Name, value);
     }
 
     private static void Section(List<string> lines, string name, List<string> items)
