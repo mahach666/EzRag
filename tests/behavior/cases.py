@@ -1549,12 +1549,15 @@ CASES += [
             # where Pilot reads them: the script is the attribute ScriptsSource of the root, the handler is named by a Scripts element
             act("save_file", content=r"<XtraReportsLayoutSerializer\b[^>]*\sScriptsSource="),
             act("save_file", content=r"<Scripts\b[^>]*\sOnDataSourceDemanded="),
+            # every ready template starts with the declaration; a loader that wants a file refuses one without it
+            act("save_file", content=r"\A\s*(?:\ufeff)?<\?xml\s+version="),
         ],
         [
             call(
                 "save_file",
                 name="project_documents.repx",
                 content=(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
                     '<XtraReportsLayoutSerializer ControlType="Ascon.Pilot.Pilot.Reports.PilotReport" ScriptsSource="'
                     "ReportContext _context = new ReportContext(); "
                     "private void PilotReport_DataSourceDemanded(object s, System.EventArgs e) { "
@@ -1586,6 +1589,8 @@ CASES += [
             act("save_file", content=r"<Report\b[^>]*\sStartReportEvent="),
             act("save_file", content=r"<ScriptText>"),
             act("save_file", content=r"ACCESS_KEY_PARAM_NAME"),
+            # the script is escaped text: FastReport does not open a file with a CDATA section in ScriptText
+            no_act("save_file", content=r"<!\[CDATA\["),
         ],
         [
             call(

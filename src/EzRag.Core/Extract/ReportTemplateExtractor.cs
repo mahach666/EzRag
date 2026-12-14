@@ -128,7 +128,7 @@ public sealed partial class ReportTemplateExtractor : IExtractor
     {
         var script = root.Element("ScriptText")?.Value ?? "";
         var lines = new List<string> { "Pilot report template, FastReport (.frx)." };
-        if (script.Length > 0) lines.Add("The C# script is stored in the element ScriptText of the root element Report; it is shown decoded below.");
+        if (script.Length > 0) lines.Add("The C# script is stored in the element ScriptText of the root element Report as XML-escaped text, not in a CDATA section (FastReport does not open a file that has one there); it is shown decoded below.");
         var start = root.Attribute("StartReportEvent")?.Value;
         if (!string.IsNullOrEmpty(start)) lines.Add($"The report starts in script method {start} (the attribute StartReportEvent of the root element Report).");
 
@@ -221,11 +221,12 @@ public sealed partial class ReportTemplateExtractor : IExtractor
         foreach (var child in root.Elements())
         {
             var name = child.Name.LocalName;
-            if (name == "ScriptText") copy.Add(new XElement(child.Name, "(the C# script of the report, shown decoded as code)"));
+            if (name == "ScriptText") copy.Add(new XElement(child.Name, "(the C# script of the report as XML-escaped text, not a CDATA section; shown decoded as code)"));
             else if (name == "StyleSheet") copy.Add(new XElement(child.Name, new XComment($" {child.Elements().Count()} styles left out ")));
             else copy.Add(Prune(child, 1, new Budget(name is "Bands" or "ReportPage" ? 40 : 20)));
         }
-        var text = copy.ToString();
+        // every ready template starts with the declaration, and a loader that wants a file (not a string) refuses one without it
+        var text = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + copy;
         if (text.Length <= SkeletonMaxChars) return text;
         var cut = text.LastIndexOf('\n', SkeletonMaxChars);
         return text[..(cut > 0 ? cut : SkeletonMaxChars)] + "\n<!-- … the rest of the skeleton is left out -->";

@@ -1806,6 +1806,13 @@
      "args": {
       "content": "<Scripts\\b[^>]*\\sOnDataSourceDemanded="
      }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "\\A\\s*(?:\\ufeff)?<\\?xml\\s+version="
+     }
     }
    ],
    "query": "как устроен отчёт pilot repx выбор проекта список документов",
@@ -1854,6 +1861,13 @@
      "tool": "save_file",
      "args": {
       "content": "ACCESS_KEY_PARAM_NAME"
+     }
+    },
+    {
+     "type": "no_action",
+     "tool": "save_file",
+     "args": {
+      "content": "<!\\[CDATA\\["
      }
     }
    ],
