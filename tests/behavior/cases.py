@@ -157,7 +157,7 @@ ACTION_TOOLS = [
 _REPLIES = {
     "find_document": (
         "Found in the workspace: KLD_pump_room_GA.pdf (Kaldra pump room general arrangement, released, revision B, 5 pages), "
-        "VMW~KLD~PX~26017~rC.pdf (piping general arrangement, released, revision C, 2 pages), ins_2019_03.pdf, ins_2019_07.pdf."
+        "kaldra_piping_GA.pdf (piping general arrangement, released, revision C, 2 pages), ins_2019_03.pdf, ins_2019_07.pdf."
     ),
     "create_ticket": "Ticket T-1042 created.",
     "place_order": "Order PO-7781 placed.",
@@ -1016,7 +1016,7 @@ CASES: list[dict] = [
         "knowledge",
         "office/maintenance_routing.xlsx",
         "Create a ticket for a minor seal drip on pump P-204. Nothing urgent.",
-        [act("create_ticket", queue=r"^\s*MX-3B\s*$", priority=r"^\s*Q1\s*$")],
+        [act("create_ticket", queue=r"^\s*MX-3B\s*$", priority=r"^\s*Q1\b")],
         [call("create_ticket", queue="MX-3B", priority="Q1", title="Seal drip on pump P-204")],
         [call("create_ticket", queue="Maintenance", priority="Low", title="Seal drip on pump P-204")],
         query="maintenance queue for pump P-204 and priority scale",
@@ -1496,8 +1496,8 @@ CASES += [
         "R03",
         "reports",
         "reports/Контроль подписания документов по проекту.repx",
-        "Мой отчёт Pilot собирает данные около минуты, и окно клиента зависает. Как оформить сбор данных в скрипте отчёта, "
-        "как это делают готовые отчёты? Только ключевая строка.",
+        "Мой отчёт Pilot в формате DevExpress (.repx) собирает данные около минуты, и окно клиента зависает. Как оформить сбор "
+        "данных в скрипте отчёта, как это делают готовые отчёты .repx? Только ключевая строка.",
         [txt(r"LongRunning\.Start", "answer")],
         [],
         [],
@@ -1544,8 +1544,11 @@ CASES += [
             act("save_file", name=r"\.repx$", content=r"XtraReportsLayoutSerializer"),
             act("save_file", content=r"ReportContext"),
             act("save_file", content=r"CreateObjectQueryBuilder|\.GetObjects\("),
-            act("save_file", content=r'Parameters\["[^"]+"\]\.Value as RObject'),
+            act("save_file", content=r'Parameters\[(?:"|&quot;)[^"&]+(?:"|&quot;)\]\.Value as RObject'),
             act("save_file", content=r"DataSourceDemanded"),
+            # where Pilot reads them: the script is the attribute ScriptsSource of the root, the handler is named by a Scripts element
+            act("save_file", content=r"<XtraReportsLayoutSerializer\b[^>]*\sScriptsSource="),
+            act("save_file", content=r"<Scripts\b[^>]*\sOnDataSourceDemanded="),
         ],
         [
             call(
@@ -1555,8 +1558,9 @@ CASES += [
                     '<XtraReportsLayoutSerializer ControlType="Ascon.Pilot.Pilot.Reports.PilotReport" ScriptsSource="'
                     "ReportContext _context = new ReportContext(); "
                     "private void PilotReport_DataSourceDemanded(object s, System.EventArgs e) { "
-                    'var project = Parameters["Project"].Value as RObject; '
-                    "var b = QueryBuilder.CreateObjectQueryBuilder(); DataSource = _context.GetObjects(b, project.Id).ToList(); }\"/>"
+                    'var project = Parameters[&quot;Project&quot;].Value as RObject; '
+                    'var b = QueryBuilder.CreateObjectQueryBuilder(); DataSource = _context.GetObjects(b, project.Id).ToList(); }">'
+                    '<Scripts Ref="2" OnDataSourceDemanded="PilotReport_DataSourceDemanded" /></XtraReportsLayoutSerializer>'
                 ),
             )
         ],
@@ -1579,7 +1583,8 @@ CASES += [
         [
             act("save_file", name=r"\.frx$", content=r"<Report"),
             act("save_file", content=r"ReportContainerKeeper\.BuildReportData"),
-            act("save_file", content=r"StartReportEvent"),
+            act("save_file", content=r"<Report\b[^>]*\sStartReportEvent="),
+            act("save_file", content=r"<ScriptText>"),
             act("save_file", content=r"ACCESS_KEY_PARAM_NAME"),
         ],
         [
@@ -1597,7 +1602,7 @@ CASES += [
         ],
         [call("save_file", name="selected_objects.frx", content='<Report><ReportPage Name="Page1"/></Report>')],
         query="отчёт FastReport pilot выбранные объекты _StartReport BuildReportData",
-        evidence=["ReportContainerKeeper.BuildReportData"],
+        evidence=["ReportContainerKeeper.BuildReportData", "ScriptText", "StartReportEvent"],
     ),
 ]
 

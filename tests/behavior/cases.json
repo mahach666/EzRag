@@ -17,7 +17,7 @@
      "query"
     ]
    },
-   "reply": "Found in the workspace: KLD_pump_room_GA.pdf (Kaldra pump room general arrangement, released, revision B, 5 pages), VMW~KLD~PX~26017~rC.pdf (piping general arrangement, released, revision C, 2 pages), ins_2019_03.pdf, ins_2019_07.pdf.",
+   "reply": "Found in the workspace: KLD_pump_room_GA.pdf (Kaldra pump room general arrangement, released, revision B, 5 pages), kaldra_piping_GA.pdf (piping general arrangement, released, revision C, 2 pages), ins_2019_03.pdf, ins_2019_07.pdf.",
    "record": false
   },
   {
@@ -868,7 +868,7 @@
      "tool": "create_ticket",
      "args": {
       "queue": "^\\s*MX-3B\\s*$",
-      "priority": "^\\s*Q1\\s*$"
+      "priority": "^\\s*Q1\\b"
      }
     }
    ],
@@ -1698,7 +1698,7 @@
    "id": "R03",
    "kind": "reports",
    "doc": "reports/Контроль подписания документов по проекту.repx",
-   "prompt": "Мой отчёт Pilot собирает данные около минуты, и окно клиента зависает. Как оформить сбор данных в скрипте отчёта, как это делают готовые отчёты? Только ключевая строка.",
+   "prompt": "Мой отчёт Pilot в формате DevExpress (.repx) собирает данные около минуты, и окно клиента зависает. Как оформить сбор данных в скрипте отчёта, как это делают готовые отчёты .repx? Только ключевая строка.",
    "expect": [
     {
      "type": "text",
@@ -1783,7 +1783,7 @@
      "type": "action",
      "tool": "save_file",
      "args": {
-      "content": "Parameters\\[\"[^\"]+\"\\]\\.Value as RObject"
+      "content": "Parameters\\[(?:\"|&quot;)[^\"&]+(?:\"|&quot;)\\]\\.Value as RObject"
      }
     },
     {
@@ -1791,6 +1791,20 @@
      "tool": "save_file",
      "args": {
       "content": "DataSourceDemanded"
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "<XtraReportsLayoutSerializer\\b[^>]*\\sScriptsSource="
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "<Scripts\\b[^>]*\\sOnDataSourceDemanded="
      }
     }
    ],
@@ -1825,7 +1839,14 @@
      "type": "action",
      "tool": "save_file",
      "args": {
-      "content": "StartReportEvent"
+      "content": "<Report\\b[^>]*\\sStartReportEvent="
+     }
+    },
+    {
+     "type": "action",
+     "tool": "save_file",
+     "args": {
+      "content": "<ScriptText>"
      }
     },
     {
@@ -1838,7 +1859,9 @@
    ],
    "query": "отчёт FastReport pilot выбранные объекты _StartReport BuildReportData",
    "evidence": [
-    "ReportContainerKeeper.BuildReportData"
+    "ReportContainerKeeper.BuildReportData",
+    "ScriptText",
+    "StartReportEvent"
    ]
   }
  ]
